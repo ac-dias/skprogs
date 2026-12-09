@@ -36,22 +36,29 @@ via numpy (`np.loadtxt(..., skiprows=1)`).
 Perfil: compilar com `-DCMAKE_Fortran_FLAGS="-pg" -DCMAKE_EXE_LINKER_FLAGS="-pg"`, rodar, `gprof -b -p <exe> gmon.out`.
 
 ## Estado (2026-12-09)
-Entrada de teste: Si-Si, passo 0,05 bohr, 200x100 pontos, 360 distâncias.
+Comparação com o binário da main (0e4b7bc), branch `speedup-sktwocnt`, tabelas iguais até 1e-13 em todos os casos:
 
-| Versão | Tempo | Diferença |
+| Entrada | Antes | Depois |
 |---|---|---|
-| main (0e4b7bc) | 25,9 s | referência |
-| speedup-sktwocnt, passo 1 | 12,3 s (2,1x) | ham ≤ 1e-17, over idêntico |
+| Si-Si, potencial, 0,05 bohr, 200x100, 360 dist. | 25,9 s | 6,7 s (3,9x) |
+| Ge-Ge, potencial, grade fina 0,02 / 40 / 400x200, 1300 dist. | 378 s | 92 s (4,1x) |
+| MoS2 Mo-Mo / Mo-S / S-S, densidade, 0,1 / 20 / 150x75 | ~15 s | ~7 s (2,1–2,3x) |
+| Fe-Fe, densidade, 0,1 / 20 / 150x75 | 15,5 s | 7,3 s (2,1x) |
 
-Passo 1 (feito, não commitado ainda no momento desta nota — ver `git log`): `sktwocnt/lib/gridorbital.f90`
-- `TGridorb2` guarda os coeficientes de Newton do polinômio cúbico de cada janela de 4 pontos (`newton(4, nGrid)`,
-  calculados em `TGridorb2_init`, reescalados em `rescale`); `getValue` avalia por Horner em vez de chamar o
-  `polyinter` (Neville, refazia a interpolação a cada chamada: 56% do tempo antes).
-- Bug corrigido: `TGridorb2_getValue` usava `rmax` sem inicializar e não retornava para `rr > rcut`
-  (agora `rmax = rcut` e `return`; na prática não muda resultados, pois `rvalues(nGrid)` é enorme).
+Script de comparação usado: `cmp_twocnt.sh` (no scratchpad da sessão; refaça: copiar cada pasta twocnt duas vezes,
+rodar binário velho e novo, comparar com numpy).
 
-Perfil depois do passo 1: interpolação (`getValue`) ~47%, `get_twocenter_integrals` ~26%, harmônicos esféricos
-(`trealtessy_getvalue_1d`) ~20%, geração da grade ~4%.
+Mudanças:
+1. `sktwocnt/lib/gridorbital.f90`: `TGridorb2` guarda os coeficientes de Newton do cúbico de cada janela de 4 pontos
+   (`newton(4, nGrid)`, em `TGridorb2_init`, reescalados em `rescale`) e avalia por Horner em vez do `polyinter`
+   (Neville a cada chamada, 56% do tempo antes). Bug: `rmax` era usado sem valor e `rr > rcut` não retornava.
+2. `sktwocnt/lib/twocnt.f90`: harmônicos esféricos Y_lm(θ) calculados uma vez por (l, m) e por átomo em cada
+   distância (antes: 2 por integral).
+3. `gridorb2_window(rr)` (público em `gridorbital`): a janela de interpolação (que custa um `acos`) só depende de r,
+   pois todas as `TGridorb2` usam a mesma grade; `getskintegrals` calcula as janelas em r1 e r2 uma vez e usa
+   `getValueWin` para todas as funções radiais, potenciais e densidades. `getValue` = `getValueWin(window(rr), rr)`.
+
+Na grade de busca o que sobra pesa mais na libXC (potencial XC por ponto) e nas somas de `getHamiltonian`.
 
 ## Próximos passos (ideias)
 - Calcular o índice da janela (`acos`) uma vez por ponto e avaliar todas as funções radiais daquele ponto
@@ -60,7 +67,25 @@ Perfil depois do passo 1: interpolação (`getValue`) ~47%, `get_twocenter_integ
 - OpenMP no laço de distâncias de `get_twocenter_integrals` (cada distância é independente); hoje o dftb_sk_gen
   divide a grade em processos (`dftb_sk_gen.twocnt_parallel`).
 - Perfilar o `slateratom`.
-- GPU: avaliada como opção; ver a resposta registrada no `dftb.MD` do dftb_sk_gen.
+- Perfilar a grade de busca (150x75) para ver o peso da libXC.
+- GPU (pendência, não agora): ver seção abaixo.
+
+## Port para GPU (pendência registrada a pedido do dono, 2026-12-09)
+Por que pode valer: cada distância é independente e, dentro dela, ~10^4 pontos de quadratura fazem a mesma conta
+(interpolação radial, Y_lm, potencial XC, somas ponderadas) — paralelismo de dados típico de GPU. Por que não agora:
+depois das otimizações em CPU o sktwocnt deixou de dominar; o slateratom (solver atômico sequencial) e o DFTB+ não
+aceleram em GPU; a libXC tem suporte limitado a GPU; nova dependência para instalar em máquinas e clusters.
+Ganho estimado: 5–20x no sktwocnt, bem menos no ajuste inteiro.
+Estratégias possíveis, da menos para a mais invasiva:
+1. OpenMP offload (`!$omp target teams distribute parallel do`) só no laço de pontos de `getskintegrals`
+   (interpolação + Y_lm + somas), mantendo a libXC na CPU: as tabelas `newton`, `rvalues` e as janelas vão para a
+   GPU uma vez por par; gfortran/nvfortran/ifx com offload.
+2. OpenACC (nvfortran) no mesmo laço: mais simples de anotar, mas preso ao compilador NVIDIA.
+3. PBE/LDA reimplementados como função elemental própria (sem libXC) para levar o XC também à GPU; validar contra a
+   libXC (mesmos números até ~1e-12).
+4. Lote de distâncias na GPU: várias distâncias de um par por chamada (grade gerada na GPU), reduzindo transferências.
+5. Núcleo em CUDA/HIP chamado via ISO_C_BINDING: máximo desempenho, maior custo de manutenção.
+Antes de qualquer port: OpenMP em CPU no laço de distâncias e perfil do slateratom (passos mais baratos).
 
 Registro da conversa: o histórico das decisões fica em `dftb_sk_gen/dftb.MD`; anote aqui também o que for
 específico deste fork.
