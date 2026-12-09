@@ -11,6 +11,48 @@ robust. Make sure, you check results as careful as possible. Use at your own
 risk!
 
 
+Changes in this fork (ac-dias/skprogs)
+======================================
+
+This fork of `dftbplus/skprogs <https://github.com/dftbplus/skprogs>`_ is used by
+`dftb_sk_gen <https://github.com/ac-dias/dftb_sk_gen>`_, which fits the confinement
+of the SK tables to DFT band structures and calls ``sktwocnt`` thousands of times.
+It keeps the upstream license (LGPL-3.0-or-later) and produces the **same tables**
+as upstream revision ``0e4b7bc`` (maximum difference 1e-13, i.e. rounding):
+
+* **Faster sktwocnt** (2-4x, depending on the grid):
+
+  - ``sktwocnt/lib/gridorbital.f90``: the cubic interpolation of the radial
+    functions uses Newton coefficients computed once per grid window (Horner
+    evaluation) instead of Neville's scheme on every call; the interpolation
+    window (``gridorb2_window``) is computed once per point and shared by all
+    radial functions, potentials and densities (``getValueWin``).
+  - ``sktwocnt/lib/twocnt.f90``: the real spherical harmonics are evaluated once
+    per (l, m) and atom for each distance instead of twice per integral.
+  - Bug fix: ``TGridorb2_getValue`` used ``rmax`` without setting it (now the
+    cutoff ``rcut``).
+
+  Measured (same machine, same input): Si-Si 0.05 bohr grid 25.9 -> 6.7 s;
+  Ge-Ge fine grid (0.02 bohr, 40 bohr, 400x200 points) 378 -> 92 s; Mo-Mo, Mo-S,
+  S-S and Fe-Fe (0.1 bohr, 150x75 points) ~15 -> ~7 s.
+
+* **NumPy >= 1.24**: ``sktools/src/sktools/taggedfile.py`` used ``np.float`` /
+  ``np.int``, removed from NumPy (now ``float`` / ``int``; same behaviour).
+
+* **install.sh**: builds and installs the package and, on machines with
+  environment modules (Environment Modules or Lmod), writes a modulefile for the
+  installed version::
+
+    ./install.sh --create-env                     # conda env "skprogs" with all dependencies (conda-forge)
+    ./install.sh --conda-env myenv                # dependencies from an existing conda env
+    ./install.sh --prefix /opt/programs/skprogs/VERSION --modulefiles /usr/share/modules/modulefiles
+    module load skprogs/VERSION                   # or: source PREFIX/bin/skprogs-activate.sh
+
+  Default prefix ``$HOME/opt/skprogs/<version>`` (version from ``git describe``),
+  modulefiles in ``$HOME/modulefiles``; ``./install.sh --help`` lists all options.
+  The CMake workflow below still works as before.
+
+
 Installing
 ==========
 
