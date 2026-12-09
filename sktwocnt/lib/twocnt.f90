@@ -16,7 +16,7 @@ module twocnt
       & TBeckeIntegrator_init, TBeckeIntegrator_setKernelParam, TBeckeIntegrator_precompFdMatrix,&
       & TBeckeIntegrator_buildLU, TBeckeIntegrator_getCoords, TBeckeIntegrator_solveHelmholz
 
-  use gridorbital, only : TGridorb2
+  use gridorbital, only : TGridorb2, gridorb2_window
   use xcfunctionals, only : xcFunctional
 
   use, intrinsic :: iso_c_binding, only : c_size_t
@@ -499,6 +499,14 @@ contains
     !! real tesseral spherical harmonic for spherical coordinate (theta) of atom 1 and atom 2
     real(dp), allocatable :: spherval1(:), spherval2(:)
 
+    !! Y_{l m}(theta, phi = 0) on the grid, cached per (l, m) for each atom within this distance
+    real(dp), allocatable :: sphcache1(:,:,:), sphcache2(:,:,:)
+    logical, allocatable :: sphdone1(:,:), sphdone2(:,:)
+
+    !! interpolation windows of the radial grid at r1 and r2 (shared by all radial functions)
+    integer, allocatable :: win1(:), win2(:)
+    integer :: lmax1, lmax2
+
     !! temporary storage for Hamiltonian, overlap, density and pre-factors
     real(dp) :: integ1, integ2, dens, prefac
 
@@ -537,22 +545,25 @@ contains
     allocate(spherval2(nGrid))
 
     ! get radial portions of all basis functions of atom 1
+    allocate(win1(nGrid), win2(nGrid))
+    win1(:) = gridorb2_window(r1)
+    win2(:) = gridorb2_window(r2)
     do ii = 1, size(radval1, dim=2)
-      radval1(:, ii) = atom1%rad(ii)%getValue(r1)
+      radval1(:, ii) = atom1%rad(ii)%getValueWin(win1, r1)
     end do
 
     ! get radial portions (and derivatives) of all basis functions of atom 2
     do ii = 1, size(radval2, dim=2)
-      radval2(:, ii) = atom2%rad(ii)%getValue(r2)
-      radval2p(:, ii) = atom2%drad(ii)%getValue(r2)
-      radval2pp(:, ii) = atom2%ddrad(ii)%getValue(r2)
+      radval2(:, ii) = atom2%rad(ii)%getValueWin(win2, r2)
+      radval2p(:, ii) = atom2%drad(ii)%getValueWin(win2, r2)
+      radval2pp(:, ii) = atom2%ddrad(ii)%getValueWin(win2, r2)
     end do
 
     ifPotSup: if (.not. tDensitySuperpos) then
-      potval = atom1%pot%getValue(r1) + atom2%pot%getValue(r2)
+      potval = atom1%pot%getValueWin(win1, r1) + atom2%pot%getValueWin(win2, r2)
     else
       allocate(densval(nGrid))
-      densval(:) = atom1%rho%getValue(r1) + atom2%rho%getValue(r2)
+      densval(:) = atom1%rho%getValueWin(win1, r1) + atom2%rho%getValueWin(win2, r2)
 
       ! prepare xc-functional specific arrays
       ! care about correct 4pi normalization of density
@@ -566,8 +577,8 @@ contains
         vxsigma(:) = 0.0_dp
         allocate(vcsigma(nGrid))
         vcsigma(:) = 0.0_dp
-        densval1p = atom1%drho%getValue(r1)
-        densval2p = atom2%drho%getValue(r2)
+        densval1p = atom1%drho%getValueWin(win1, r1)
+        densval2p = atom2%drho%getValueWin(win2, r2)
         ! care about correct 4pi normalization of density and compute sigma
         sigma = getLibxcSigma(densval1p, densval2p, dots)
       end if
@@ -627,23 +638,37 @@ contains
         potval = vxc + divvxc
       end select
       ! add nuclear and coulomb potential to obtain the effective potential
-      potval(:) = potval + atom1%pot%getValue(r1) + atom2%pot%getValue(r2)
+      potval(:) = potval + atom1%pot%getValueWin(win1, r1) + atom2%pot%getValueWin(win2, r2)
     end if ifPotSup
 
     denserr = 0.0_dp
+    lmax1 = maxval(atom1%angmoms)
+    lmax2 = maxval(atom2%angmoms)
+    allocate(sphcache1(nGrid, 0:lmax1, 0:lmax1), sphdone1(0:lmax1, 0:lmax1))
+    allocate(sphcache2(nGrid, 0:lmax2, 0:lmax2), sphdone2(0:lmax2, 0:lmax2))
+    sphdone1(:,:) = .false.
+    sphdone2(:,:) = .false.
     do ii = 1, imap%ninteg
       i1 = imap%type(1, ii)
       l1 = atom1%angmoms(i1)
       i2 = imap%type(2, ii)
       l2 = atom2%angmoms(i2)
       mm = imap%type(3, ii) - 1
-      call TRealTessY_init(tes1, l1, mm)
-      call TRealTessY_init(tes2, l2, mm)
 
-      ! Y_{l1 mm}(\theta_1, \phi = 0)
-      spherval1(:) = tes1%getValue_1d(theta1)
-      ! Y_{l2 mm}(\theta_2, \phi = 0)
-      spherval2(:) = tes2%getValue_1d(theta2)
+      ! Y_{l1 mm}(\theta_1, \phi = 0), computed once per (l1, mm)
+      if (.not. sphdone1(l1, mm)) then
+        call TRealTessY_init(tes1, l1, mm)
+        sphcache1(:, l1, mm) = tes1%getValue_1d(theta1)
+        sphdone1(l1, mm) = .true.
+      end if
+      spherval1(:) = sphcache1(:, l1, mm)
+      ! Y_{l2 mm}(\theta_2, \phi = 0), computed once per (l2, mm)
+      if (.not. sphdone2(l2, mm)) then
+        call TRealTessY_init(tes2, l2, mm)
+        sphcache2(:, l2, mm) = tes2%getValue_1d(theta2)
+        sphdone2(l2, mm) = .true.
+      end if
+      spherval2(:) = sphcache2(:, l2, mm)
 
       ! calculate SK-quantities
       ! Hamiltonian

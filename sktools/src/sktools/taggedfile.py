@@ -4,8 +4,8 @@ import numpy as np
 
 class TaggedFile(OrderedDict):
 
-    CONVERTER = { "real": np.float,
-                  "integer": np.int,
+    CONVERTER = { "real": float,
+                  "integer": int,
                   "logical": lambda x: x.lower() == "t"
                   }
 

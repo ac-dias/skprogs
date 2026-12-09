@@ -1,0 +1,100 @@
+# skprogs (fork ac-dias/skprogs): otimização de desempenho
+
+Fork de https://github.com/dftbplus/skprogs (LGPL-3.0-or-later), usado pelo dftb_sk_gen
+(`/home/adias/work/development/llm_assisted/dftb_sk_gen`, que distribui uma cópia em `third_party/skprogs` e chama
+`skgen`, `slateratom`, `sktwocnt`, `collectspinw` como executáveis externos).
+
+## Objetivo
+Acelerar o `sktwocnt` (integrais de dois centros, ~55–60% do tempo de uma avaliação do ajuste) e depois o
+`slateratom` (compressões dos átomos, ~18 s por compressão do Mo), sem mudar os resultados (tabelas iguais até
+~1e-12).
+
+## Fluxo combinado com o dono do fork
+1. Trabalhar no branch de teste `speedup-sktwocnt` (nunca direto na `main`).
+2. Testar: tabelas `at1-at2.ham.dat`/`at1-at2.over.dat` iguais às do binário atual (diferença máx. ~1e-12) e tempo.
+3. Depois de testado: merge na `main` do fork e pull request (no fork; opcionalmente no upstream dftbplus/skprogs).
+4. Atualizar o dftb_sk_gen: `third_party/skprogs`, `NOTICE.dftb_sk_gen` e `dftb_sk_gen-changes.patch` (mudanças
+   marcadas, licença LGPL mantida), reinstalar (`./install.sh` no dftb_sk_gen) e rodar os testes de lá.
+
+Remotos: `origin` = ac-dias/skprogs, `upstream` = dftbplus/skprogs (a `main` do fork está em 0e4b7bc, 2022-12-21;
+o upstream tem ~117 commits a mais, mas o `sktwocnt/lib/gridorbital.f90` e o laço de distâncias são iguais).
+
+## Compilar e testar (sem mexer na instalação do ambiente)
+```bash
+export PATH=/opt/anaconda3/envs/dftb-sk-gen/bin:$PATH
+B=/tmp/skfast   # pasta de build qualquer
+FC=gfortran CMAKE_PREFIX_PATH=/opt/anaconda3/envs/dftb-sk-gen cmake -S . -B $B -DCMAKE_BUILD_TYPE=Release
+cmake --build $B -j 8
+# entrada real: qualquer pasta twocnt.* de um _build do skgen, por exemplo
+#   dftb_sk_gen/examples/Si/work_siband_start/_build/si-si/twocnt.g3eq53bg (copiar com cp -rL)
+cd <copia da pasta twocnt> && rm -f at1-at2.* && time $B/sktwocnt/prog/sktwocnt < sktwocnt.in > /dev/null
+```
+O `sktwocnt` lê `./sktwocnt.in` (não stdin) e escreve `at1-at2.ham.dat` e `at1-at2.over.dat` (1ª linha = nº de
+linhas; uma linha por distância). Compare com o binário instalado (`/opt/anaconda3/envs/dftb-sk-gen/bin/sktwocnt`)
+via numpy (`np.loadtxt(..., skiprows=1)`).
+
+Perfil: compilar com `-DCMAKE_Fortran_FLAGS="-pg" -DCMAKE_EXE_LINKER_FLAGS="-pg"`, rodar, `gprof -b -p <exe> gmon.out`.
+
+## Estado (2026-12-09)
+Comparação com o binário da main (0e4b7bc), branch `speedup-sktwocnt`, tabelas iguais até 1e-13 em todos os casos:
+
+| Entrada | Antes | Depois |
+|---|---|---|
+| Si-Si, potencial, 0,05 bohr, 200x100, 360 dist. | 25,9 s | 6,7 s (3,9x) |
+| Ge-Ge, potencial, grade fina 0,02 / 40 / 400x200, 1300 dist. | 378 s | 92 s (4,1x) |
+| MoS2 Mo-Mo / Mo-S / S-S, densidade, 0,1 / 20 / 150x75 | ~15 s | ~7 s (2,1–2,3x) |
+| Fe-Fe, densidade, 0,1 / 20 / 150x75 | 15,5 s | 7,3 s (2,1x) |
+
+Script de comparação usado: `cmp_twocnt.sh` (no scratchpad da sessão; refaça: copiar cada pasta twocnt duas vezes,
+rodar binário velho e novo, comparar com numpy).
+
+Mudanças:
+1. `sktwocnt/lib/gridorbital.f90`: `TGridorb2` guarda os coeficientes de Newton do cúbico de cada janela de 4 pontos
+   (`newton(4, nGrid)`, em `TGridorb2_init`, reescalados em `rescale`) e avalia por Horner em vez do `polyinter`
+   (Neville a cada chamada, 56% do tempo antes). Bug: `rmax` era usado sem valor e `rr > rcut` não retornava.
+2. `sktwocnt/lib/twocnt.f90`: harmônicos esféricos Y_lm(θ) calculados uma vez por (l, m) e por átomo em cada
+   distância (antes: 2 por integral).
+3. `gridorb2_window(rr)` (público em `gridorbital`): a janela de interpolação (que custa um `acos`) só depende de r,
+   pois todas as `TGridorb2` usam a mesma grade; `getskintegrals` calcula as janelas em r1 e r2 uma vez e usa
+   `getValueWin` para todas as funções radiais, potenciais e densidades. `getValue` = `getValueWin(window(rr), rr)`.
+
+4. `install.sh` (commit bb2d71c): compila e instala em `--prefix` (padrão `~/opt/skprogs/<versão>`, versão =
+   `22.1-<branch>-<commit>` via git describe), dependências de um ambiente conda (`--conda-env`, `--create-env`) ou
+   do sistema, RPATH p/ as bibliotecas do ambiente, `sktools` copiado p/ o prefixo c/ lançadores (skgen sem
+   PYTHONPATH), `skprogs-activate.sh` e módulo `skprogs/<versão>` se houver environment modules (`--modulefiles`,
+   padrão `~/modulefiles`). Instalado aqui: `~/opt/skprogs/22.1-speedup-sktwocnt-bb2d71c` + módulo em `~/modulefiles`
+   (testado num shell limpo). `taggedfile.py`: np.float/np.int -> float/int.
+   O dftb_sk_gen usa esta versão: `third_party/skprogs` sincronizado c/ o branch (sem este CLAUDE.md), NOTICE e
+   patch atualizados, recompilado no ambiente `dftb-sk-gen`; a documentação dele orienta a usar este fork.
+
+Na grade de busca o que sobra pesa mais na libXC (potencial XC por ponto) e nas somas de `getHamiltonian`.
+
+## Próximos passos (ideias)
+- Calcular o índice da janela (`acos`) uma vez por ponto e avaliar todas as funções radiais daquele ponto
+  (hoje cada orbital, derivada, potencial e densidade refaz o `acos` no mesmo r).
+- Harmônicos esféricos: pré-calcular por ponto da grade (dependem só do ângulo) em vez de por par de orbitais.
+- OpenMP no laço de distâncias de `get_twocenter_integrals` (cada distância é independente); hoje o dftb_sk_gen
+  divide a grade em processos (`dftb_sk_gen.twocnt_parallel`).
+- Perfilar o `slateratom`.
+- Perfilar a grade de busca (150x75) para ver o peso da libXC.
+- GPU (pendência, não agora): ver seção abaixo.
+
+## Port para GPU (pendência registrada a pedido do dono, 2026-12-09)
+Por que pode valer: cada distância é independente e, dentro dela, ~10^4 pontos de quadratura fazem a mesma conta
+(interpolação radial, Y_lm, potencial XC, somas ponderadas) — paralelismo de dados típico de GPU. Por que não agora:
+depois das otimizações em CPU o sktwocnt deixou de dominar; o slateratom (solver atômico sequencial) e o DFTB+ não
+aceleram em GPU; a libXC tem suporte limitado a GPU; nova dependência para instalar em máquinas e clusters.
+Ganho estimado: 5–20x no sktwocnt, bem menos no ajuste inteiro.
+Estratégias possíveis, da menos para a mais invasiva:
+1. OpenMP offload (`!$omp target teams distribute parallel do`) só no laço de pontos de `getskintegrals`
+   (interpolação + Y_lm + somas), mantendo a libXC na CPU: as tabelas `newton`, `rvalues` e as janelas vão para a
+   GPU uma vez por par; gfortran/nvfortran/ifx com offload.
+2. OpenACC (nvfortran) no mesmo laço: mais simples de anotar, mas preso ao compilador NVIDIA.
+3. PBE/LDA reimplementados como função elemental própria (sem libXC) para levar o XC também à GPU; validar contra a
+   libXC (mesmos números até ~1e-12).
+4. Lote de distâncias na GPU: várias distâncias de um par por chamada (grade gerada na GPU), reduzindo transferências.
+5. Núcleo em CUDA/HIP chamado via ISO_C_BINDING: máximo desempenho, maior custo de manutenção.
+Antes de qualquer port: OpenMP em CPU no laço de distâncias e perfil do slateratom (passos mais baratos).
+
+Registro da conversa: o histórico das decisões fica em `dftb_sk_gen/dftb.MD`; anote aqui também o que for
+específico deste fork.
