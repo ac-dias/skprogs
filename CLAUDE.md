@@ -58,6 +58,15 @@ Mudanças:
    pois todas as `TGridorb2` usam a mesma grade; `getskintegrals` calcula as janelas em r1 e r2 uma vez e usa
    `getValueWin` para todas as funções radiais, potenciais e densidades. `getValue` = `getValueWin(window(rr), rr)`.
 
+4. `install.sh` (commit bb2d71c): compila e instala em `--prefix` (padrão `~/opt/skprogs/<versão>`, versão =
+   `22.1-<branch>-<commit>` via git describe), dependências de um ambiente conda (`--conda-env`, `--create-env`) ou
+   do sistema, RPATH p/ as bibliotecas do ambiente, `sktools` copiado p/ o prefixo c/ lançadores (skgen sem
+   PYTHONPATH), `skprogs-activate.sh` e módulo `skprogs/<versão>` se houver environment modules (`--modulefiles`,
+   padrão `~/modulefiles`). Instalado aqui: `~/opt/skprogs/22.1-speedup-sktwocnt-bb2d71c` + módulo em `~/modulefiles`
+   (testado num shell limpo). `taggedfile.py`: np.float/np.int -> float/int.
+   O dftb_sk_gen usa esta versão: `third_party/skprogs` sincronizado c/ o branch (sem este CLAUDE.md), NOTICE e
+   patch atualizados, recompilado no ambiente `dftb-sk-gen`; a documentação dele orienta a usar este fork.
+
 Na grade de busca o que sobra pesa mais na libXC (potencial XC por ponto) e nas somas de `getHamiltonian`.
 
 ## Próximos passos (ideias)
