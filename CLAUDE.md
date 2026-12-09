@@ -98,3 +98,26 @@ Antes de qualquer port: OpenMP em CPU no laço de distâncias e perfil do slater
 
 Registro da conversa: o histórico das decisões fica em `dftb_sk_gen/dftb.MD`; anote aqui também o que for
 específico deste fork.
+
+## Pendências (dono, 2026-12-09)
+1. **Basear o trabalho no original mais recente.** Branch `upstream-sktwocnt-speedup` (a partir de `upstream/main`
+   0d5edc7) = `main` atual do dftbplus/skprogs + as otimizações do sktwocnt deste fork, num só commit (interpolação
+   de Newton pré-calculada, janela compartilhada, Y_lm em cache; lá `twocnt.f90` virou `twocnt.F90`, conflito só no
+   `use`, resolvido mantendo o MPI). Testado contra o original atual: mesmas tabelas (máx. 1e-13), 2,1-4,1x
+   (Si 26,9 -> 7,0 s; Ge grade fina 378 -> 92 s; Mo-Mo/Mo-S/Fe ~14 -> ~7 s). O original já tem a correção do NumPy
+   (np.float64) e MPI opcional no sktwocnt (`WITH_MPI`, blocos de distância por processo, `common_schedule`).
+   PR para dftbplus/skprogs: mais tarde (decisão do dono); ctest do original exige build dentro das fontes
+   (ex. `t_build/`). Depois: mover a `main` deste fork para o original atual + install.sh (aceitar `-DWITH_MPI`) +
+   README, e atualizar o third_party do dftb_sk_gen.
+2. **OpenMP / MPI onde valer a pena** (medir cada um, sempre com tabelas iguais):
+   - sktwocnt, laço de pontos de quadratura em `getskintegrals` (interpolação radial, Y_lm, somas): OpenMP
+     (`parallel do` com redução), paralelismo dentro de cada distância, complementa o MPI por distâncias do original;
+     cuidado com a libXC (chamada sobre o vetor de pontos: dividir por thread ou deixar fora da região paralela).
+   - sktwocnt, laço de distâncias/blocos: OpenMP como alternativa ao MPI (mesma máquina, sem mpirun); no dftb_sk_gen
+     substituiria o wrapper twocnt_parallel.py. Atenção ao critério de parada por bloco e à ordem da saída.
+   - sktwocnt com WITH_MPI: comparar o MPI do original com o wrapper do dftb_sk_gen (mesmos núcleos) e entre nós.
+   - slateratom: perfilar primeiro (compressão do Mo ~18 s, átomo livre do Mo ~90 s). Candidatos: montagem das
+     matrizes (laços sobre expoentes/primitivas), integrais da base de Slater, XC na grade radial; o SCF é sequencial.
+   - skgen (Python): no dftb_sk_gen os pares e compressões já rodam em paralelo; dentro do skgen, rodar
+     átomos/compressões independentes em paralelo (multiprocessing).
+   - GPU: ver "Port para GPU" (depois do OpenMP em CPU).
