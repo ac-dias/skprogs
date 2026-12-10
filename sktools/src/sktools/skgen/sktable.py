@@ -1,7 +1,10 @@
+import copy
 import logging
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import sktools.common as sc
 from .atom import run_atom
+from .compression import run_denscomp, run_wavecomp
 from .twocnt import run_twocnt
 from sktools.oldskfile import OldSKFileSet, generate_cam_extratag
 
@@ -29,6 +32,31 @@ def run_sktable(skdefs, elem1, elem2, builddir, searchdirs, onecnt_binary,
     skfiles_written = calculator.write_sktables(workdir, add_dummy_repulsive)
     logger.info("Finished")
     return skfiles_written
+
+
+def prepare_onecenter(skdefs, elems, builddir, searchdirs, onecnt_binary,
+                      jobs):
+    '''Runs the one-center calculations of the elements (free atom, density
+    and wave function compressions), up to jobs at a time.
+
+    They are independent of each other; run_sktable() then finds them in the
+    build directory (each calculation stores its signature only after its
+    results, so a running one is never taken for a finished one).
+    '''
+    tasks = [(func, elem) for elem in dict.fromkeys(elems)
+             for func in (run_atom, run_denscomp, run_wavecomp)]
+    if jobs <= 1 or len(tasks) <= 1:
+        return
+    logger.info("Running {} one-center calculations, {} at a time".format(
+        len(tasks), jobs))
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        # each task gets its own skdefs: the calculators change the atom
+        # configurations in place (e.g. make_spinpolarized())
+        futures = [pool.submit(func, copy.deepcopy(skdefs), elem, builddir,
+                               searchdirs, onecnt_binary)
+                   for func, elem in tasks]
+        for future in futures:
+            future.result()  # re-raises the first failure
 
 
 def _get_sktable_atom_prereq(elem, skdefs, builddir, searchdirs, onecnt_binary):

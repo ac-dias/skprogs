@@ -120,6 +120,9 @@ def run_sktable(args):
     skfiles_written = []
     element_pairs = convert_arguments_to_element_pairs(args.element1,
                                                        args.element2)
+    skgen.prepare_onecenter(
+        skdefs, [elem for pair in element_pairs for elem in pair], builddir,
+        searchdirs, args.onecnt_binary, args.jobs)
     for elem1, elem2 in element_pairs:
         skfiles_written += skgen.run_sktable(
             skdefs, elem1, elem2, builddir, searchdirs, args.onecnt_binary,
@@ -236,6 +239,10 @@ def setup_parser_sktable(subparsers, twocnt_common, target_function):
     parser_sktable.add_argument(
         '-o', '--output-dir', dest='outdir', default='.',
         help='directory where the skfiles should be written to (default: .)')
+    parser_sktable.add_argument(
+        '-j', '--jobs', type=int, default=1, dest='jobs',
+        help='one-center calculations (free atoms, compressions) to run at '
+        'the same time (default: 1)')
     parser_sktable.set_defaults(func=target_function)
 
 

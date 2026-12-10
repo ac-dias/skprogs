@@ -6,6 +6,7 @@ import re
 import os.path
 import shelve
 import dbm
+import threading
 import tempfile
 import shutil
 import logging
@@ -421,6 +422,16 @@ def hsd_node_factory(classtype, classes, node, query):
     return myclass.fromhsd(node, query)
 
 
+# dbm picks and imports its backend on the first open; two threads doing that at once (skgen -j) can see a
+# half-imported module, so the opening is serialised
+_SHELF_LOCK = threading.Lock()
+
+
+def _open_shelf(fname, flag):
+    with _SHELF_LOCK:
+        return shelve.open(fname, flag)
+
+
 def store_as_shelf(fname, shelfdict=None, **kwargs):
     '''Stores the given keyword arguments in a shelf.
 
@@ -434,7 +445,7 @@ def store_as_shelf(fname, shelfdict=None, **kwargs):
         Keyword value pairs to be stored in the shelf file.
     '''
 
-    db = shelve.open(fname, 'n')
+    db = _open_shelf(fname, 'n')
     if shelfdict is not None:
         for key, value in shelfdict.items():
             db[key] = value
@@ -446,7 +457,7 @@ def store_as_shelf(fname, shelfdict=None, **kwargs):
 def retrive_from_shelf(fname):
     '''Open dictionary from shelf.'''
 
-    db = shelve.open(fname, 'r')
+    db = _open_shelf(fname, 'r')
     resdict = dict(db)
     db.close()
 
@@ -490,7 +501,8 @@ def create_workdir(workdir, reuse_existing=False):
             return
         LOGGER.debug('Removing existing working directory %s', workdir)
         shutil.rmtree(workdir)
-    os.makedirs(workdir)
+    # exist_ok: with skgen -j, two calculations may create the same element folder at once
+    os.makedirs(workdir, exist_ok=reuse_existing)
     LOGGER.debug('Created working directory %s', workdir)
 
 
@@ -524,7 +536,7 @@ def is_shelf_file_matching(shelf_file, mydict):
     '''Returns true, if the dictionary in shelf file matches reference.'''
 
     try:
-        db = shelve.open(shelf_file, 'r')
+        db = _open_shelf(shelf_file, 'r')
     except dbm.error:
         return False
     match = True
@@ -565,7 +577,7 @@ def shelf_exists(shelf_name):
     '''
 
     try:
-        db = shelve.open(shelf_name, 'r')
+        db = _open_shelf(shelf_name, 'r')
     except dbm.error:
         result = False
     else:
