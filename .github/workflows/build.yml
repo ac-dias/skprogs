@@ -102,6 +102,14 @@ jobs:
         ctest -j1 --output-on-failure
         popd
 
+    # the test driver hides what sktwocnt (and mpiexec) printed: show it when a test fails
+    - name: Show sktwocnt output of failed tests
+      if: failure()
+      run: |
+        for f in $(find ${BUILD_DIR}/test -path '*twocnt.*' -name output | head -4); do
+          echo "== ${f}"; tail -40 "${f}"
+        done
+
     - name: Install project
       run: cmake --install ${BUILD_DIR}
 
