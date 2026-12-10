@@ -400,9 +400,8 @@ contains
       write(stdOut, "(A,I0,A,F6.3,A,F6.3)") "Calculating ", nBatchline, " lines: r0 = ",&
           & inp%r0 + inp%dr * real(nBatch * nBatchline, dp), " dr = ", inp%dr
       denserr(:) = 0.0_dp
-      !$omp parallel do schedule(dynamic) default(shared)&
-      !$omp& private(ir, dist, grid1, grid2, dots, weights) firstprivate(beckeInt)
-      lpDist: do ir = iParallelStart, iParallelEnd
+    #:def DISTANCE_LOOP()
+      do ir = iParallelStart, iParallelEnd
         dist = inp%r0 + inp%dr * real(nBatch * nBatchline + ir - 1, dp)
         write(*, "(A,F6.2,A,1I0)") 'Calculating dimer distance: ', dist, ' Bohr, on rank ', rank
         call gengrid2_2(quads, coordtrans_becke_12, partition_becke_homo, beckepars, dist, grid1,&
@@ -411,8 +410,18 @@ contains
             & rr3(:, 1), dots, weights, inp%tDensitySuperpos, inp%ll_max, inp%iXC, inp%camAlpha,&
             & inp%camBeta, inp%tGlobalHybrid, inp%tLC, inp%tCam, imap, xcfunc_xc, xcfunc_x,&
             & xcfunc_xsr, xcfunc_c, skhambuffer(:, ir), skoverbuffer(:, ir), denserr(ir))
-      end do lpDist
-      !$omp end parallel do
+      end do
+    #:enddef
+      ! Single thread: plain loop. Inside an OpenMP region gfortran no longer inlines getskintegrals,
+      ! which costs up to ~20% (potential superposition) when only one thread runs.
+      if (nThreads > 1) then
+        !$omp parallel do schedule(dynamic) default(shared)&
+        !$omp& private(ir, dist, grid1, grid2, dots, weights) firstprivate(beckeInt)
+        $:DISTANCE_LOOP()
+        !$omp end parallel do
+      else
+        $:DISTANCE_LOOP()
+      end if
       ! largest distance of this rank's range (dist is private inside the parallel loop)
       dist = inp%r0 + inp%dr * real(nBatch * nBatchline + iParallelEnd - 1, dp)
     #:if WITH_MPI
