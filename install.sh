@@ -7,11 +7,13 @@
 #   ./install.sh --conda-env dftb-sk-gen # use the dependencies of an existing conda env
 #   ./install.sh --prefix /opt/programs/skprogs/<version> --modulefiles /usr/share/modules/modulefiles
 #   ./install.sh --conda-env dftb-sk-gen --mpi  # sktwocnt with MPI (mpifort) in addition to OpenMP
+#   ./install.sh --create-env --mpi --into-env  # conda env "skprogs-mpi" (OpenMPI, libXC, ...) with skprogs inside
 #
 # Options:
 #   --prefix DIR         install folder (default: $HOME/opt/skprogs/<version>)
 #   --conda-env NAME     take compilers, libXC, LAPACK and Python from this conda env
-#   --create-env [NAME]  create that conda env first (default name: skprogs)
+#   --create-env [NAME]  create that conda env first (default name: skprogs, or skprogs-mpi with --mpi)
+#   --into-env           install into the conda env itself (prefix = the env; no modulefile)
 #   --no-conda           ignore any active conda env; use the system compilers and libraries
 #   --modulefiles DIR    where to write the modulefile (default: $HOME/modulefiles); written as DIR/skprogs/<version>
 #   --module-name NAME   module name (default: skprogs)
@@ -33,7 +35,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PREFIX="" ; CONDA_ENV="" ; CREATE_ENV=0 ; NO_CONDA=0
 MODULEFILES="$HOME/modulefiles" ; MODULE_NAME="skprogs" ; WRITE_MODULE=1
 VERSION="" ; BUILD="$HERE/_build_install" ; JOBS="$(nproc --all 2>/dev/null || echo 4)"
-WITH_MPI=0 ; WITH_OMP=1
+WITH_MPI=0 ; WITH_OMP=1 ; INTO_ENV=0
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
 say() { printf '\n==> %s\n' "$*"; }
@@ -53,6 +55,7 @@ while [ $# -gt 0 ]; do
     --jobs) JOBS="$2"; shift ;;
     --mpi) WITH_MPI=1 ;;
     --no-openmp) WITH_OMP=0 ;;
+    --into-env) INTO_ENV=1 ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown option $1 (see --help)" ;;
   esac
@@ -64,11 +67,11 @@ if [ -z "$VERSION" ]; then
   base="$(sed -n 's/^version *= *"\{0,1\}\([^"]*\)"\{0,1\}/\1/p' "$HERE/sktools/pyproject.toml" | head -1)"
   rev="$(git -C "$HERE" describe --always --dirty 2>/dev/null || echo dev)"
   branch="$(git -C "$HERE" rev-parse --abbrev-ref HEAD 2>/dev/null || echo)"
+  case "$rev" in "$base"-*|"$base") rev="${rev#"$base"-}" ;; esac  # git describe may already start with the tag
   VERSION="${base:-dev}-${rev}"
   [ -n "$branch" ] && [ "$branch" != "main" ] && [ "$branch" != "HEAD" ] && VERSION="${base:-dev}-${branch}-${rev}"
   VERSION="${VERSION//\//-}"
 fi
-PREFIX="${PREFIX:-$HOME/opt/skprogs/$VERSION}"
 
 # ---------------------------------------------------------------- dependencies (conda env or system)
 DEPS=""
@@ -76,11 +79,14 @@ if [ "$NO_CONDA" = 0 ]; then
   if [ "$CREATE_ENV" = 1 ] || [ -n "$CONDA_ENV" ]; then
     command -v conda >/dev/null || die "conda not found (needed for --conda-env / --create-env)"
     eval "$(conda shell.bash hook)"
-    CONDA_ENV="${CONDA_ENV:-skprogs}"
+    CONDA_ENV="${CONDA_ENV:-$([ "$WITH_MPI" = 1 ] && echo skprogs-mpi || echo skprogs)}"
+    # the classic solver can take very long with conda-forge
+    "$(conda info --base)/bin/python" -c "import conda_libmamba_solver" 2>/dev/null && export CONDA_SOLVER=libmamba
     if [ "$CREATE_ENV" = 1 ] && ! conda env list | awk '{print $1}' | grep -qx "$CONDA_ENV"; then
       say "creating conda env $CONDA_ENV (conda-forge)"
+      # gfortran/gcc: plain compiler names, which the OpenMPI wrappers (mpifort) call
       conda create -y -n "$CONDA_ENV" -c conda-forge --override-channels \
-        python=3.11 numpy scipy cmake make pkg-config gfortran_linux-64 gcc_linux-64 \
+        python=3.11 numpy scipy cmake make pkg-config gfortran gcc \
         "libxc=6.2.2=cpu*" openblas "liblapack=*=*openblas" "libblas=*=*openblas" \
         $([ "$WITH_MPI" = 1 ] && echo openmpi)
     fi
@@ -88,6 +94,11 @@ if [ "$NO_CONDA" = 0 ]; then
   fi
   DEPS="${CONDA_PREFIX:-}"
 fi
+if [ "$INTO_ENV" = 1 ]; then
+  [ -n "$DEPS" ] || die "--into-env needs a conda env (--conda-env or --create-env)"
+  PREFIX="$DEPS" ; WRITE_MODULE=0
+fi
+PREFIX="${PREFIX:-$HOME/opt/skprogs/$VERSION}"
 
 if [ "$WITH_MPI" = 1 ]; then
   FC="${FC:-$(command -v mpifort || command -v mpif90 || true)}"
