@@ -31,31 +31,13 @@ set(Fortran_FLAGS_RELWITHDEBINFO "-g ${Fortran_FLAGS_RELEASE}"
   CACHE STRING "Fortran compiler flags for Release build")
 
 set(Fortran_FLAGS_DEBUG
-  "-g -Wall -pedantic -std=f2018 -fcheck=all -ffpe-trap=invalid,zero -finit-real=nan -finit-integer='huge(1)'"
+  "-g -Wall -pedantic -std=f2018 -fcheck=all -frecursive -ffpe-trap=invalid,zero -finit-real=nan -finit-integer='huge(1)'"
   CACHE STRING "Fortran compiler flags for Debug build")
 
 set(Fortran_FLAGS_COVERAGE "-O0 -g --coverage")
 
 # Use intrinsic Fortran 2008 erf/erfc functions
 set(INTERNAL_ERFC CACHE BOOL 0)
-
-
-#
-# C compiler settings
-#
-set(C_FLAGS "${CMAKE_C_FLAGS}"
-  CACHE STRING "Build type independent C compiler flags")
-
-set(C_FLAGS_RELEASE "-O2 -funroll-all-loops"
-  CACHE STRING  "C compiler flags for Release build")
-
-set(C_FLAGS_RELWITDEBINFO "-g ${C_FLAGS_RELEASE}"
-  CACHE STRING  "C compiler flags for RelWithDebInfo build")
-
-set(C_FLAGS_DEBUG "-g -Wall -pedantic -fbounds-check"
-  CACHE STRING "C compiler flags for Debug build")
-
-set(C_FLAGS_COVERAGE "-O0 -g --coverage")
 
 
 #

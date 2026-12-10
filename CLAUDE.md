@@ -121,3 +121,30 @@ específico deste fork.
    - skgen (Python): no dftb_sk_gen os pares e compressões já rodam em paralelo; dentro do skgen, rodar
      átomos/compressões independentes em paralelo (multiprocessing).
    - GPU: ver "Port para GPU" (depois do OpenMP em CPU).
+
+## Estado (2026-12-10): main = original atual + otimizações + OpenMP
+- A `main` do fork agora é o merge do branch `upstream-sktwocnt-speedup` (base `upstream/main` 0d5edc7):
+  otimizações seriais do sktwocnt (a2baaad), OpenMP no laço de distâncias (183261b, 163fc9f, 56de197),
+  documentação `doc/usage.rst` (5fb8163). Desenho e plano em `docs/superpowers/`.
+- OpenMP: `WITH_OMP` (padrão TRUE), `OMP_NUM_THREADS` threads por processo; cada distância é calculada
+  inteira por uma thread → tabelas idênticas para qualquer nº de threads (testado 1..24, 7 entradas reais,
+  diferença 0). Com 1 thread roda o laço serial (dentro da região OpenMP o gfortran não embutia
+  `getskintegrals`: Fe 136 → 164 s). Ganho em 12 núcleos (0,02 bohr, 400x200): Si/Ge/Mo-S/Mo-Mo ~8x, Fe ~3,7x;
+  acima do nº de núcleos físicos não melhora.
+- Corrigido (já existia com MPI): `cropData` com blocos aumentados (mais ranks×threads que distâncias por bohr)
+  podia dar tabela diferente da serial ou aviso falso de "maximal distance".
+- Atenção: o `~/.bashrc` exporta `OMP_NUM_THREADS=1` → 1 thread por padrão.
+- O `ctest` deste build: o executor importa `sktools`; com o ambiente `dftb-sk-gen` no PATH ele pega o
+  `sktools` antigo instalado no ambiente e falha ao ler os SK-files (IndexError). Configure com o python do
+  conda base ou sem o ambiente no PATH.
+
+## Pendências (2026-12-10)
+1. dftb_sk_gen: atualizar `third_party/skprogs` para esta main, NOTICE/patch, reinstalar (`./install.sh`) e trocar o
+   wrapper `twocnt_parallel.py` por `OMP_NUM_THREADS=split` (o wrapper só divide os funcionais locais; o OpenMP
+   cobre os híbridos também).
+2. install.sh: aceitar `-DWITH_MPI` (e repassar `-DWITH_OMP`).
+3. MPI × OpenMP não testado (sem compilador MPI no ambiente); o `MPI_MIN` do nº de threads só foi pré-processado.
+4. Menores: r0 já além da convergência → serial escreve 0 linhas, bloco aumentado escreve 10 quase nulas;
+   `ctest` não define `OMP_NUM_THREADS` sozinho.
+5. Perfilar o slateratom; paralelizar o skgen (átomos/compressões); GPU depois (seção acima).
+6. PR para dftbplus/skprogs: quando o dono decidir (branch `upstream-sktwocnt-speedup` está pronto para isso).

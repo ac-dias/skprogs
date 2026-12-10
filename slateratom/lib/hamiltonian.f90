@@ -3,7 +3,7 @@ module hamiltonian
 
   use common_accuracy, only : dp
   use dft, only : dft_exc_matrixelement
-  use broyden, only : mixing_driver
+  use mixer, only : TMixer, TMixer_mix
   use zora_routines, only : zora_t_correction
   use xcfunctionals, only : xcFunctional
 
@@ -17,9 +17,12 @@ module hamiltonian
 contains
 
   !> Main driver routine for Fock matrix build-up. Also calls mixer with potential matrix.
-  subroutine build_hamiltonian(iScf, tt, uu, nuc, vconf, jj, kk, kk_lr, pp, max_l, num_alpha,&
-      & poly_order, problemsize, xcnr, num_mesh_points, weight, abcissa, vxc, alpha, pot_old,&
-      & pot_new, tZora, tBroyden, mixing_factor, ff, camAlpha, camBeta)
+  subroutine build_hamiltonian(pMixer, iScf, tt, uu, nuc, vconf, jj, kk, kk_lr, pp, max_l,&
+      & num_alpha, poly_order, problemsize, xcnr, num_mesh_points, weight, abcissa, vxc, alpha,&
+      & pot_old, pot_new, tZora, ff, camAlpha, camBeta)
+
+    !> mixer instances
+    type(TMixer), intent(inout) :: pMixer
 
     !> current SCF step
     integer, intent(in) :: iScf
@@ -87,12 +90,6 @@ contains
     !> true, if zero-order regular approximation for relativistic effects is desired
     logical, intent(in) :: tZora
 
-    !> true, if Broyden mixing is desired, otherwise simple mixing is applied
-    logical, intent(in) :: tBroyden
-
-    !> mixing factor
-    real(dp), intent(in) :: mixing_factor
-
     !> fock matrix supervector
     real(dp), intent(out) :: ff(:,0:,:,:)
 
@@ -108,8 +105,11 @@ contains
     !> auxiliary matrices for (CAM) hybrids
     real(dp), allocatable :: k_matrix2(:,:,:,:), k_matrix3(:,:,:,:)
 
+    !> potential difference
+    real(dp), allocatable :: pot_diff(:,:,:,:)
+
     !! auxiliary variables
-    integer :: ii, jjj, kkk, ll, mm, ss, ttt, iMix
+    integer :: ii, jjj, kkk, ll, mm, ss, ttt
 
     ff(:,:,:,:) = 0.0_dp
 
@@ -145,35 +145,34 @@ contains
 
     ! HF - DFT hybrid
     if (xcFunctional%isLongRangeCorrected(xcnr)) then
-       call build_hf_ex_matrix(kk_lr, pp, max_l, num_alpha, poly_order, k_matrix)
-       call build_dft_exc_matrix(max_l, num_alpha, poly_order, alpha, num_mesh_points, abcissa,&
-           & weight, vxc, k_matrix2)
-       k_matrix(:,:,:,:) = k_matrix + k_matrix2
-     elseif (xcFunctional%isGlobalHybrid(xcnr)) then
-       call build_hf_ex_matrix(kk, pp, max_l, num_alpha, poly_order, k_matrix)
-       call build_dft_exc_matrix(max_l, num_alpha, poly_order, alpha, num_mesh_points, abcissa,&
-           & weight, vxc, k_matrix2)
-       if (xcnr == xcFunctional%HYB_PBE0) then
-         ! PBE0 requires 1/4 Hartree-Fock exchange and 3/4 PBE-DFT exchange
-         ! --> 1/4 HF exchange + full libXC PBE-DFT exchange (3/4 included)
-         k_matrix(:,:,:,:) = 1.0_dp / 4.0_dp * k_matrix + k_matrix2
-       elseif (xcnr == xcFunctional%HYB_B3LYP) then
-         ! B3LYP parameters a=0.20, b=0.72, c=0.81 (libXC defaults)
-         ! --> 0.20 * HF exchange + full libXC DFT exchange
-         k_matrix(:,:,:,:) = 0.20_dp * k_matrix + k_matrix2
-       end if
-     elseif (xcFunctional%isCAMY(xcnr)) then
-       call build_hf_ex_matrix(kk, pp, max_l, num_alpha, poly_order, k_matrix)
-       call build_hf_ex_matrix(kk_lr, pp, max_l, num_alpha, poly_order, k_matrix2)
-       call build_dft_exc_matrix(max_l, num_alpha, poly_order, alpha, num_mesh_points, abcissa,&
-           & weight, vxc, k_matrix3)
-       if (xcnr == xcFunctional%CAMY_B3LYP) then
-         ! CAMY-B3LYP parameters (libXC defaults)
-         k_matrix(:,:,:,:) = camAlpha * k_matrix + camBeta * k_matrix2 + k_matrix3
-       elseif (xcnr == xcFunctional%CAMY_PBEh) then
-         ! CAMY-PBEh
-         k_matrix(:,:,:,:) = camAlpha * k_matrix + camBeta * k_matrix2 + k_matrix3
-       end if
+      call build_hf_ex_matrix(kk_lr, pp, max_l, num_alpha, poly_order, k_matrix)
+      call build_dft_exc_matrix(max_l, num_alpha, poly_order, alpha, num_mesh_points, abcissa,&
+          & weight, vxc, k_matrix2)
+      k_matrix(:,:,:,:) = k_matrix + k_matrix2
+    elseif (xcnr == xcFunctional%HYB_B3LYP) then
+      call build_hf_ex_matrix(kk, pp, max_l, num_alpha, poly_order, k_matrix)
+      call build_dft_exc_matrix(max_l, num_alpha, poly_order, alpha, num_mesh_points, abcissa,&
+          & weight, vxc, k_matrix2)
+      ! B3LYP parameters a=0.20, b=0.72, c=0.81 (libXC defaults)
+      ! --> 0.20 * HF exchange + full libXC DFT exchange
+      k_matrix(:,:,:,:) = 0.20_dp * k_matrix + k_matrix2
+    elseif (xcnr == xcFunctional%HYB_PBE0) then
+      call build_hf_ex_matrix(kk, pp, max_l, num_alpha, poly_order, k_matrix)
+      call build_dft_exc_matrix(max_l, num_alpha, poly_order, alpha, num_mesh_points, abcissa,&
+          & weight, vxc, k_matrix3)
+      k_matrix(:,:,:,:) = camAlpha * k_matrix + k_matrix3
+    elseif (xcFunctional%isCAMY(xcnr)) then
+      call build_hf_ex_matrix(kk, pp, max_l, num_alpha, poly_order, k_matrix)
+      call build_hf_ex_matrix(kk_lr, pp, max_l, num_alpha, poly_order, k_matrix2)
+      call build_dft_exc_matrix(max_l, num_alpha, poly_order, alpha, num_mesh_points, abcissa,&
+          & weight, vxc, k_matrix3)
+      if (xcnr == xcFunctional%CAMY_B3LYP) then
+        ! CAMY-B3LYP parameters (libXC defaults)
+        k_matrix(:,:,:,:) = camAlpha * k_matrix + camBeta * k_matrix2 + k_matrix3
+      elseif (xcnr == xcFunctional%CAMY_PBEh) then
+        ! CAMY-PBEh
+        k_matrix(:,:,:,:) = camAlpha * k_matrix + camBeta * k_matrix2 + k_matrix3
+      end if
     end if
 
     ! build mixer input
@@ -181,9 +180,9 @@ contains
     pot_new(2, :,:,:) = - real(nuc, dp) * uu + j_matrix - k_matrix(2, :,:,:)
 
     ! mixer
-    iMix = int(iScf / 40)
-    call mixing_driver(pot_old, pot_new, max_l, num_alpha, poly_order, problemsize,&
-        & iScf - iMix * 40, tBroyden, mixing_factor)
+    allocate(pot_diff, mold=pot_old)
+    pot_diff(:,0:,:,:) = pot_old - pot_new
+    call TMixer_mix(pMixer, pot_new, pot_diff)
 
     ! Not sure: before or after mixer (potential .ne. Matrix elements)?
     ! Should be irrelevant once self-consistency is reached.

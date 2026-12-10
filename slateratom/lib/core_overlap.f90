@@ -7,7 +7,12 @@ module core_overlap
   implicit none
   private
 
-  public :: overlap, kinetic, nuclear, moments, v, confinement
+  public :: overlap, kinetic, nuclear, moments, v
+
+
+  interface v
+    module procedure v_int, v_real
+  end interface
 
 
 contains
@@ -187,65 +192,6 @@ contains
   end subroutine kinetic
 
 
-  !> Calculates analytic matrix elements of confining potential.
-  !! No checking for power, e.g. power==0 or power<0 etc. !
-  pure subroutine confinement(vconf, max_l, num_alpha, alpha, poly_order, conf_r0, conf_power)
-
-    !> confinement supervector
-    real(dp), intent(out) :: vconf(0:,:,:)
-
-    !> maximum angular momentum
-    integer, intent(in) :: max_l
-
-    !> number of exponents in each shell
-    integer, intent(in) :: num_alpha(0:)
-
-    !> basis exponents
-    real(dp), intent(in) :: alpha(0:,:)
-
-     !> highest polynomial order + l in each shell
-    integer, intent(in) :: poly_order(0:)
-
-    !> confinement radii
-    real(dp), intent(in) :: conf_r0(0:)
-
-    !> power of confinement
-    integer, intent(in) :: conf_power(0:)
-
-    !> temporary storage
-    real(dp) :: alpha1
-
-    !> auxiliary variables
-    integer :: ii, jj, kk, ll, mm, nn, oo, nlp, nlq
-
-    vconf(:,:,:) = 0.0_dp
-
-    do ii = 0, max_l
-      if (conf_power(ii) /= 0) then
-        nn = 0
-        do jj = 1, num_alpha(ii)
-          do ll = 1, poly_order(ii)
-            nn = nn + 1
-            oo = 0
-            nlp = ll + ii
-            do kk = 1, num_alpha(ii)
-              alpha1 = 0.5_dp * (alpha(ii, jj) + alpha(ii, kk))
-              do mm = 1, poly_order(ii)
-                oo = oo + 1
-                nlq = mm + ii
-                vconf(ii, nn, oo) = 1.0_dp / sqrt(v(alpha(ii, jj), 2 * nlp)&
-                    & * v(alpha(ii, kk), 2 * nlq)) / (conf_r0(ii) * 2.0_dp)**conf_power(ii)&
-                    & * v(alpha1, nlp + nlq + conf_power(ii))
-              end do
-            end do
-          end do
-        end do
-      end if
-    end do
-
-  end subroutine confinement
-
-
   !> Calculates arbitrary moments of electron distribution, e.g. expectation values of <r>, <r^2>
   !! etc.; this is implemented analytically for arbitrary powers.
   pure subroutine moments(moment, max_l, num_alpha, alpha, poly_order, cof, power)
@@ -344,7 +290,7 @@ contains
 
 
   !> Auxiliary function V_{i}(x), see Rev. Mod. Phys. 32, 186 (1960) eqn. 20.
-  pure function v(xx, ii) result(res)
+  pure function v_int(xx, ii) result(res)
 
     !> argument
     real(dp), intent(in) :: xx
@@ -357,7 +303,24 @@ contains
 
     res = fak(ii) / (xx**(ii + 1))
 
-  end function v
+  end function v_int
+
+
+  !> Auxiliary function V_{i}(x), see Rev. Mod. Phys. 32, 186 (1960) eqn. 20.
+  pure function v_real(xx, ii) result(res)
+
+    !> argument
+    real(dp), intent(in) :: xx
+
+    !> index
+    real(dp), intent(in) :: ii
+
+    !> result
+    real(dp) :: res
+
+    res = gamma(ii + 1.0_dp) / xx**(ii + 1.0_dp)
+
+  end function v_real
 
 
   !> Auxiliary function W_{ij}(x), see Rev. Mod. Phys. 32, 186 (1960) eqn. 20.

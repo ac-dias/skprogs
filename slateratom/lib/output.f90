@@ -1,7 +1,7 @@
 !> Module that provides basic routines to write out various results.
 module output
 
-  use common_accuracy, only : dp
+  use common_accuracy, only : dp, mc
   use common_constants, only : pi
   use core_overlap, only : moments
   use density, only : wavefunction, wavefunction_1st, wavefunction_2nd, density_at_point,&
@@ -17,6 +17,7 @@ module output
   public :: write_potentials_file_standard, write_densities_file_standard
   public :: write_waves_file_standard, cusp_values, write_energies_tagged
   public :: write_wave_coeffs_file
+  public :: writeAveragePotential
 
   character(len=1), parameter :: orbnames(0:4) = ["s", "p", "d", "f", "g"]
 
@@ -408,6 +409,43 @@ contains
   end subroutine write_waves_file_standard
 
 
+  !> Writes average local potential to disk.
+  subroutine writeAveragePotential(abcissa, avgPot)
+
+    !> Numerical integration abcissas
+    real(dp), intent(in) :: abcissa(:)
+
+    !! Average local, effective potential
+    real(dp), intent(in) :: avgPot(:,:)
+
+    !! Number of numerical integration points
+    integer :: num_mesh_points
+
+    !! Iterates over radial grid points
+    integer :: iRad
+
+    !! File name and identifier
+    character(mc) :: fname
+    integer :: fp
+
+    fname = "avgpot.dat"
+    num_mesh_points = size(abcissa)
+
+    open(newunit=fp, file=fname, status="replace", action="write")
+
+    write(fp, "(A)") "# 1st line: number of mesh points"
+    write(fp, "(A)") "# abcissa avgpot_up avgpot_down"
+    write(fp, "(I0)") num_mesh_points
+
+    do iRad = 1, size(avgPot, dim=1)
+      write(fp, "(3ES21.12E3)") abcissa(iRad), avgPot(iRad, 1), avgPot(iRad, 2)
+    end do
+
+    close(fp)
+
+  end subroutine writeAveragePotential
+
+
   subroutine cusp_values(max_l, cof, p, alpha, num_alpha, poly_order)
 
     integer, intent(in) :: max_l, num_alpha(0:), poly_order(0:)
@@ -448,8 +486,8 @@ contains
     type(TTaggedwriter) :: twriter
 
     call TTaggedwriter_init(twriter)
-    fp = 95
-    open(fp, file="energies.tag", status="replace", action="write")
+
+    open(newunit=fp, file="energies.tag", status="replace", action="write")
     call writetag(twriter, fp, "zora", zora)
     call writetag(twriter, fp, "kinetic_energy", ekin)
     call writetag(twriter, fp, "nuclear_energy", enuc)
@@ -474,22 +512,21 @@ contains
     real(dp), intent(in) :: cof(:,0:,:,:), alpha(0:,:), occ(:,0:,:)
     integer, intent(in) :: qnvalorbs(:,0:)
 
-    integer :: fp, ii, ll, ncoeff
+    integer :: fp, ii, ll
     type(TTaggedwriter) :: twriter
     character(len=20) :: fname
     real(dp), allocatable :: coeffs(:,:)
 
     call TTaggedwriter_init(twriter)
-    fp = 95
+
     do ll = 0, max_l
-      ncoeff = poly_order(ll) * num_alpha(ll)
       allocate(coeffs(poly_order(ll), num_alpha(ll)))
       do ii = 1, num_alpha(ll) * poly_order(ll)
         if (ii < qnvalorbs(1, ll) .or. ii > qnvalorbs(2, ll)) then
           cycle
         end if
         write(fname, "(A,I2.2,A,A)") "coeffs_", ii + ll, orbnames(ll), ".tag"
-        open(fp, file=fname, status="replace", action="write")
+        open(newunit=fp, file=fname, status="replace", action="write")
         call writetag(twriter, fp, "exponents", alpha(ll, :num_alpha(ll)))
         call convcoeffs(cof(1, ll, :, ii), alpha(ll, :num_alpha(ll)), ll, coeffs)
         call writetag(twriter, fp, "coefficients", coeffs)

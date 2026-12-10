@@ -2,7 +2,7 @@ import os
 import shelve
 import subprocess as subproc
 import numpy as np
-import sktools.hsd as hsd
+from sktools import hsd
 import sktools.hsd.converter as conv
 import sktools.common as sc
 from sktools import twocenter_grids
@@ -215,11 +215,16 @@ class SktwocntInput:
             becke = '2000 194 11 1.0'
             fp.write("{:f}\n".format(self._functional.omega))
             fp.write("{:s}\n".format(becke))
-        # globals hybrid functionals
-        elif self._functional.type in ('pbe0', 'b3lyp'):
+        # B3LYP
+        elif self._functional.type == 'b3lyp':
             # hardcoded parameters for the Becke integration,
             # -> should probably be moved to skdef.hsd
             becke = '2000 194 11 1.0'
+            fp.write("{:s}\n".format(becke))
+        # PBE0
+        elif self._functional.type == 'pbe0':
+            becke = '2000 194 11 1.0'
+            fp.write("{:f}\n".format(self._functional.alpha))
             fp.write("{:s}\n".format(becke))
         # CAM functionals
         elif self._functional.type in ('camy-b3lyp', 'camy-pbeh'):
@@ -273,7 +278,7 @@ class SktwocntCalculation:
     def run(self):
         fpin = open(os.path.join(self._workdir, INPUT_FILE), "r")
         fpout = open(os.path.join(self._workdir, STDOUT_FILE), "w")
-        proc = subproc.Popen([self._binary], cwd=self._workdir,
+        proc = subproc.Popen(self._binary.split(), cwd=self._workdir,
                              stdin=fpin, stdout=fpout, stderr=subproc.STDOUT)
         proc.wait()
         fpin.close()

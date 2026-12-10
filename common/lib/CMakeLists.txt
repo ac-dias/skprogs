@@ -1,3 +1,11 @@
+set(projectdir ${PROJECT_SOURCE_DIR})
+
+#
+# General options for all targets
+#
+set(fypp_flags ${FYPP_BUILD_FLAGS} ${FYPP_CONFIG_FLAGS})
+list(APPEND fypp_flags -I${projectdir}/common/include -DRELEASE="'${RELEASE}'")
+
 set(sources-f90
   accuracy.F90
   anglib.F90
@@ -11,7 +19,6 @@ set(sources-f90
   fifo_real2.F90
   gridgenerator.F90
   interpolation.F90
-  lapack.F90
   lebedev_laikov.F90
   lebedev_laikov_f77.f
   message.F90
@@ -23,7 +30,31 @@ set(sources-f90
   taggedout.F90
   utils.F90)
 
-add_library(skprogs-common ${sources-f90})
+set(sources-fpp
+  assert.F90
+  environment.F90
+  globalenv.F90
+  mpifx.F90
+  schedule.F90)
+
+if(WITH_MPI)
+  list(APPEND sources-fpp
+    mpienv.F90)
+endif()
+
+skprogs_preprocess("${FYPP}" "${fypp_flags}" "F90" "f90" "${sources-fpp}" sources-f90-preproc)
+
+add_library(skprogs-common ${sources-f90} ${sources-f90-preproc})
+
+if(WITH_MPI)
+  target_link_libraries(skprogs-common MPI::MPI_Fortran)
+  target_link_libraries(skprogs-common MpiFx::MpiFx)
+endif()
+
+# common routines run inside sktwocnt's OpenMP region: -fopenmp keeps their locals thread-private
+if(WITH_OMP)
+  target_link_libraries(skprogs-common OpenMP::OpenMP_Fortran)
+endif()
 
 set(moddir ${CMAKE_CURRENT_BINARY_DIR}/modfiles)
 set_target_properties(skprogs-common PROPERTIES Fortran_MODULE_DIRECTORY ${moddir})

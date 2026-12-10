@@ -4,7 +4,7 @@
 
 import argparse
 from sktools.skdef import Skdef
-import sktools.skgen as skgen
+from sktools import skgen
 import sktools.common as sc
 
 
@@ -27,25 +27,25 @@ def main(cmdlineargs=None):
     logger = sc.get_script_logger(args.loglevel, SCRIPTNAME)
     logger.info('Collecting spinw constants')
 
-    skdef = Skdef.fromfile('skdef.hsd')
+    skdef = Skdef.fromfile(args.configfile)
     searchdirs = [args.builddir]
     elems = skdef.atomparameters.keys()
 
-    with open(SPINW_FILE_NAME, 'w') as fp:
+    with open(SPINW_FILE_NAME, 'w', encoding='utf8') as spinw_fd:
 
         for elem in elems:
             calculator = skgen.run_atom(skdef, elem, args.builddir, searchdirs,
                                         args.onecnt_binary)
-            fp.write(sc.capitalize_elem_name(elem) + ':\n')
+            spinw_fd.write(sc.capitalize_elem_name(elem) + ':\n')
             results = calculator.get_result()
             spinw = results.get_spinws()
             ndim = spinw.shape[0]
             formstr = '{:13.5f}' * ndim + '\n'
             for line in spinw:
-                fp.write(formstr.format(*line))
-                fp.write('\n')
+                spinw_fd.write(formstr.format(*line))
+                spinw_fd.write('\n')
 
-    logger.info("File '{}' written.".format(SPINW_FILE_NAME))
+    logger.info(f"File '{SPINW_FILE_NAME}' written.")
 
 
 def parseargs(cmdlineargs):
@@ -61,6 +61,11 @@ def parseargs(cmdlineargs):
         'on the calculator specified in the input)'
     parser.add_argument('-o', '--onecenter-binary', dest='onecnt_binary',
                         default=None, help=msg)
+
+    parser.add_argument(
+        '-c', '--config-file', default='skdef.hsd', dest='configfile',
+        metavar='CONFIGFILE',
+        help='config file to be parsed (default: ./skdef.hsd)')
 
     msg = 'Logging level (default: info)'
     parser.add_argument('-l', '--log-level', dest='loglevel', default='info',

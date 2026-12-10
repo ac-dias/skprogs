@@ -54,7 +54,7 @@ done
 
 # ---------------------------------------------------------------- version
 if [ -z "$VERSION" ]; then
-  base="$(sed -n 's/^version *= *//p' "$HERE/sktools/setup.cfg" | head -1)"
+  base="$(sed -n 's/^version *= *"\{0,1\}\([^"]*\)"\{0,1\}/\1/p' "$HERE/sktools/pyproject.toml" | head -1)"
   rev="$(git -C "$HERE" describe --always --dirty 2>/dev/null || echo dev)"
   branch="$(git -C "$HERE" rev-parse --abbrev-ref HEAD 2>/dev/null || echo)"
   VERSION="${base:-dev}-${rev}"
@@ -128,9 +128,9 @@ done
 # without PYTHONPATH (also when a program calls PREFIX/bin/skgen directly)
 PYLIB="$PREFIX/lib/sktools-python"
 rm -rf "$PYLIB"
-"$PY" -m pip install --quiet --no-deps --no-build-isolation --target "$PYLIB" "$HERE/sktools" \
-  || die "pip could not install sktools"
-for script in skgen collectspinw collectwavecoeffs skdiff skmanip; do
+# plain copy: sktools is pure Python, and its pyproject build backend (hatchling) may not be installed
+mkdir -p "$PYLIB" && cp -r "$HERE/sktools/src/sktools" "$PYLIB/" || die "could not copy sktools"
+for script in skgen collectspinw collectwavecoeffs skdiff skmanip skexp splinerepfit; do
   cat > "$PREFIX/bin/$script" <<EOF
 #!$PY
 # skprogs $VERSION launcher (written by install.sh)

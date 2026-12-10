@@ -1,13 +1,15 @@
 !> Module that handles command line argument parsing.
 module cmdargs
 
+  use common_globalenv, only : stdOut
+
   implicit none
   private
 
   public :: parse_command_arguments
 
   character(len=*), parameter :: programName = 'sktwocnt'
-  character(len=*), parameter :: programVersion = '0.9'
+  character(len=*), parameter :: programVersion = '0.3'
 
 
 contains
@@ -28,10 +30,10 @@ contains
       call get_command_argument(1, arg)
       select case (arg)
       case ('--version')
-        write(*, '(A,1X,A)') programName, programVersion
+        write(stdOut, '(A,1X,A)') programName, programVersion
         stop
       case default
-        write(*, '(A,A,A)') "Invalid command line argument '", arg, "'"
+        write(stdOut, '(A,A,A)') "Invalid command line argument '", arg, "'"
         error stop
       end select
     end if

@@ -2,6 +2,7 @@
 module input
 
   use common_accuracy, only : dp
+  use common_globalenv, only : stdOut, abortProgram
   use gridorbital, only : TGridorb2_init
   use twocnt, only : TTwocntInp, TAtomdata
   use xcfunctionals, only : xcFunctional
@@ -59,8 +60,7 @@ contains
     inp%tCam = .false.
     inp%tGlobalHybrid = .false.
 
-    fp = 14
-    open(fp, file=fname, form="formatted", action="read")
+    open(newunit=fp, file=fname, form="formatted", action="read")
     ! general part
     iLine = 0
 
@@ -90,10 +90,10 @@ contains
     case(xcFunctional%GGA_BLYP)
       ! GGA-BLYP
     case(xcFunctional%LCY_PBE96)
-      ! LCY-PBE96 (long-range corrected)
+      ! LCY-PBE96 (purely long-range corrected)
       inp%tLC = .true.
     case(xcFunctional%LCY_BNL)
-      ! LCY-BNL (long-range corrected)
+      ! LCY-BNL (purely long-range corrected)
       inp%tLC = .true.
     case(xcFunctional%HYB_PBE0)
       ! PBE0 (global hybrid)
@@ -102,25 +102,39 @@ contains
       ! B3LYP (global hybrid)
       inp%tGlobalHybrid = .true.
     case(xcFunctional%CAMY_B3LYP)
-      ! CAMY-B3LYP (CAM-functional)
+      ! CAMY-B3LYP (general CAM form)
       inp%tCam = .true.
     case(xcFunctional%CAMY_PBEh)
-      ! CAMY-PBEh (CAM-functional)
+      ! CAMY-PBEh (general CAM form)
       inp%tCam = .true.
     case default
       call error_("Unknown exchange-correlation functional!", fname, line, iline)
     end select
     inp%iXC = iXC
 
-    if (inp%tGlobalHybrid) then
+    if (inp%iXC == xcFunctional%HYB_B3LYP) then
+      ! 20% fraction of HFX hard-coded at the moment
+      inp%camAlpha = 0.2_dp
+      inp%camBeta = 0.0_dp
+      call nextline_(fp, iLine, line)
+      read(line, *, iostat=iErr) inp%nRadial, inp%nAngular, inp%ll_max, inp%rm
+      call checkerror_(fname, line, iLine, iErr)
+    elseif (inp%iXC == xcFunctional%HYB_PBE0) then
+      inp%camBeta = 0.0_dp
+      call nextline_(fp, iLine, line)
+      ! currently only HYB-PBE0 does support arbitrary HFX portions (HYB-B3LYP does not)
+      read(line, *, iostat=iErr) inp%camAlpha
+      call checkerror_(fname, line, iLine, iErr)
       call nextline_(fp, iLine, line)
       read(line, *, iostat=iErr) inp%nRadial, inp%nAngular, inp%ll_max, inp%rm
       call checkerror_(fname, line, iLine, iErr)
     elseif (inp%tLC) then
+      inp%camAlpha = 0.0_dp
+      inp%camBeta = 1.0_dp
       call nextline_(fp, iLine, line)
       read(line, *, iostat=iErr) inp%omega
       if (inp%omega < 1.0e-08_dp) then
-        write(*,'(a)') 'Chosen omega too small!'
+        write(stdOut,'(a)') 'Chosen omega too small!'
         stop
       end if
       call checkerror_(fname, line, iLine, iErr)
@@ -131,7 +145,7 @@ contains
       call nextline_(fp, iLine, line)
       read(line, *, iostat=iErr) inp%omega, inp%camAlpha, inp%camBeta
       if (inp%omega < 1.0e-08_dp) then
-        write(*,'(a)') 'Chosen omega too small!'
+        write(stdOut,'(a)') 'Chosen omega too small!'
         stop
       end if
       call checkerror_(fname, line, iLine, iErr)
@@ -244,10 +258,10 @@ contains
       ! (positive where abs(r * R(r)) has its maximum)
       imax = maxloc(abs(data(:, 1) * data(:, 2)), dim=1)
       if (data(imax, 2) < 0.0_dp) then
-        write(*, "(A,F5.2,A)") "Wave function negative at the maximum of radial probability&
+        write(stdOut, "(A,F5.2,A)") "Wave function negative at the maximum of radial probability&
             & (r =", data(imax, 1), " Bohr)"
-        write(*, "(A)") "Please change the sign of the wave function (and of its derivatives)!"
-        write(*, "(A,A,A)") "File: '", trim(buffer), "'"
+        write(stdOut, "(A)") "Please change the sign of the wave function (and of its derivatives)!"
+        write(stdOut, "(A,A,A)") "File: '", trim(buffer), "'"
         stop
       end if
     end do
@@ -294,7 +308,7 @@ contains
       call TGridorb2_init(atom%ddrho, data(:, 1), data(:, 4))
     else
       if (trim(line) /= "noread") then
-        write(*, "(A,I0,A)") "Line ", iLine, " ignored since density is not needed."
+        write(stdOut, "(A,I0,A)") "Line ", iLine, " ignored since density is not needed."
       end if
     end if
 
@@ -334,12 +348,11 @@ contains
     !! auxiliary variable
     integer :: ii
 
-    fp = 12
     iLine = 1
 
     allocate(tmp(maxval(cols)))
 
-    open(fp, file=fname, action="read", form="formatted")
+    open(newunit=fp, file=fname, action="read", form="formatted")
 
     call nextline_(fp, iLine, line)
     read(line, *, iostat=iErr) nGrid
@@ -398,7 +411,7 @@ contains
     integer, intent(in) :: angmoms(:)
 
     if (maxval(angmoms) > 4) then
-      write(*,*) "Only angular momentum up to 'f' is allowed."
+      write(stdOut,*) "Only angular momentum up to 'f' is allowed."
       stop
     end if
 
@@ -442,12 +455,13 @@ contains
     !> index of erroneous line
     integer, intent(in) :: iLine
 
-    write(*, "(A,A)") "!!! Parsing error: ", txt
-    write(*, "(2X,A,A)") "File: ", trim(fname)
-    write(*, "(2X,A,I0)") "Line number: ", iLine
-    write(*, "(2X,A,A,A)") "Line: '", trim(line), "'"
+    write(stdOut, "(A,A)") "!!! Parsing error: ", txt
+    write(stdOut, "(2X,A,A)") "File: ", trim(fname)
+    write(stdOut, "(2X,A,I0)") "Line number: ", iLine
+    write(stdOut, "(2X,A,A,A)") "Line: '", trim(line), "'"
 
-    stop
+    flush(stdOut)
+    call abortProgram()
 
   end subroutine error_
 
