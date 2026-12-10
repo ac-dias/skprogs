@@ -27,6 +27,7 @@ module twocnt
 
   use gridorbital, only : TGridorb2, gridorb2_window
   use xcfunctionals, only : xcFunctional
+  !$ use omp_lib, only : omp_get_max_threads
 
   use, intrinsic :: iso_c_binding, only : c_size_t
 
@@ -260,6 +261,9 @@ contains
     !! true, if the number of MPI ranks exceeds the number of distances of a 1 Bohr batch
     logical :: tCoresExceedBatch
 
+    !! number of OpenMP threads (1 without OpenMP)
+    integer :: nThreads
+
     select case (inp%iXC)
     case(xcFunctional%LDA_PW91)
       call xc_f03_func_init(xcfunc_x, XC_LDA_X, XC_UNPOLARIZED)
@@ -358,12 +362,16 @@ contains
     nProcs = 1
     rank = 0
   #:endif
+    nThreads = 1
+    !$ nThreads = omp_get_max_threads()
+    !$ write(stdOut, "(A,I0)") "OpenMP threads: ", nThreads
 
     dist = 0.0_dp
     tDynlen = (inp%maxdist > 0.0_dp)
     ! calculate lines for 1 Bohr in one batch
     nDistPer1Bohr = ceiling(1.0_dp / inp%dr)
-    tCoresExceedBatch = (nDistPer1Bohr < nProcs)
+    ! MPI ranks times OpenMP threads share the distances of a batch
+    tCoresExceedBatch = (nDistPer1Bohr < nProcs * nThreads)
 
     if (tDynlen) then
       if (tCoresExceedBatch) then
@@ -371,7 +379,7 @@ contains
         ! MPI ranks exceeds the number of distances of the default batch length of 1 Bohr. An
         ! increased batch size later requires the Hamiltonian and overlap data to be cropped to the
         ! same size one would have obtained with the default batch length of 1 Bohr.
-        nBatchline = nProcs
+        nBatchline = nProcs * nThreads
       else
         nBatchline = nDistPer1Bohr
       end if
@@ -380,6 +388,8 @@ contains
       maxdist = abs(inp%maxdist)
       nBatchline = ceiling((maxdist - inp%r0) / inp%dr)
     end if
+    nRad = size(quads(1)%xx)
+    nAng = size(quads(2)%xx)
     nBatch = 0
     denserrmax = 0.0_dp
     allocate(denserr(nBatchline), source=0.0_dp)
@@ -390,18 +400,21 @@ contains
       write(stdOut, "(A,I0,A,F6.3,A,F6.3)") "Calculating ", nBatchline, " lines: r0 = ",&
           & inp%r0 + inp%dr * real(nBatch * nBatchline, dp), " dr = ", inp%dr
       denserr(:) = 0.0_dp
+      !$omp parallel do schedule(dynamic) default(shared)&
+      !$omp& private(ir, dist, grid1, grid2, dots, weights) firstprivate(beckeInt)
       lpDist: do ir = iParallelStart, iParallelEnd
         dist = inp%r0 + inp%dr * real(nBatch * nBatchline + ir - 1, dp)
         write(*, "(A,F6.2,A,1I0)") 'Calculating dimer distance: ', dist, ' Bohr, on rank ', rank
         call gengrid2_2(quads, coordtrans_becke_12, partition_becke_homo, beckepars, dist, grid1,&
             & grid2, dots, weights)
-        nRad = size(quads(1)%xx)
-        nAng = size(quads(2)%xx)
         call getskintegrals(beckeInt, radialHFQuadrature, nRad, nAng, atom1, atom2, grid1, grid2,&
             & rr3(:, 1), dots, weights, inp%tDensitySuperpos, inp%ll_max, inp%iXC, inp%camAlpha,&
             & inp%camBeta, inp%tGlobalHybrid, inp%tLC, inp%tCam, imap, xcfunc_xc, xcfunc_x,&
             & xcfunc_xsr, xcfunc_c, skhambuffer(:, ir), skoverbuffer(:, ir), denserr(ir))
       end do lpDist
+      !$omp end parallel do
+      ! largest distance of this rank's range (dist is private inside the parallel loop)
+      dist = inp%r0 + inp%dr * real(nBatch * nBatchline + iParallelEnd - 1, dp)
     #:if WITH_MPI
       call mpifx_allreduceip(env%mpi%globalComm, dist, MPI_MAX)
       call mpifx_allreduceip(env%mpi%globalComm, denserr, MPI_SUM)
@@ -799,8 +812,9 @@ contains
     !> twocnt input instance
     type(TTwocntInp), intent(in) :: inp
 
-    !> true, if the Hamiltonian and overlap matrix elements are converged
-    logical, intent(in) :: tConverged
+    !> true, if the Hamiltonian and overlap matrix elements are converged (on exit: as a serial run
+    !! with 1 Bohr batches would have found)
+    logical, intent(inout) :: tConverged
 
     !> maximum dimer distance to tabulate
     real(dp), intent(in) :: maxdist
@@ -831,27 +845,27 @@ contains
 
     nDistPer1Bohr = ceiling(1.0_dp / inp%dr)
 
-    if (tConverged) then
-      ! crop to full 1 Bohr batches (converged version)
-      nBatchInTot = floor(real(size(skham, dim=2), dp) / real(nDistPer1Bohr, dp))
-      do iSmallBatch = 1, nBatchInTot
-        iSmallBatchStart = (iSmallBatch - 1) * nDistPer1Bohr + 1
-        iSmallBatchEnd = iSmallBatch * nDistPer1Bohr
-        maxabs = max(maxval(abs(skham(:, iSmallBatchStart:iSmallBatchEnd))),&
-            & maxval(abs(skover(:, iSmallBatchStart:iSmallBatchEnd))))
-        if (maxabs < inp%epsilon) then
-          iEnd = max(iSmallBatch - 1, 1) * nDistPer1Bohr
-          skham = skham(:, 1:iEnd)
-          skover = skover(:, 1:iEnd)
-          exit
-        end if
-      end do
-    else
-      ! crop to full 1 Bohr batches (max. distance reached version)
-      nBatch = ceiling(((maxdist - inp%r0) / inp%dr + 1.0_dp) / real(nDistPer1Bohr, dp) - 1.0_dp)
-      skham = skham(:, 1:nBatch * nDistPer1Bohr)
-      skover = skover(:, 1:nBatch * nDistPer1Bohr)
-    end if
+    ! number of 1 Bohr batches kept if the maximal distance is reached first
+    nBatch = ceiling(((maxdist - inp%r0) / inp%dr + 1.0_dp) / real(nDistPer1Bohr, dp) - 1.0_dp)
+
+    ! Like the serial loop, look for the first converged 1 Bohr batch up to (and including) the
+    ! one that passes the maximal distance, whatever stopped the enlarged batches.
+    nBatchInTot = floor(real(size(skham, dim=2), dp) / real(nDistPer1Bohr, dp))
+    tConverged = .false.
+    do iSmallBatch = 1, min(nBatch + 1, nBatchInTot)
+      iSmallBatchStart = (iSmallBatch - 1) * nDistPer1Bohr + 1
+      iSmallBatchEnd = iSmallBatch * nDistPer1Bohr
+      maxabs = max(maxval(abs(skham(:, iSmallBatchStart:iSmallBatchEnd))),&
+          & maxval(abs(skover(:, iSmallBatchStart:iSmallBatchEnd))))
+      if (maxabs < inp%epsilon) then
+        tConverged = .true.
+        iEnd = max(iSmallBatch - 1, 1) * nDistPer1Bohr
+        exit
+      end if
+    end do
+    if (.not. tConverged) iEnd = min(nBatch, nBatchInTot) * nDistPer1Bohr
+    skham = skham(:, 1:iEnd)
+    skover = skover(:, 1:iEnd)
 
   end subroutine cropData
 

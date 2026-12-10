@@ -9,6 +9,8 @@
 
 option(WITH_MPI "Whether SkProgs should support MPI-parallelism" FALSE)
 
+option(WITH_OMP "Whether SkProgs should support OpenMP-parallelism" TRUE)
+
 #
 # Test environment settings
 #

@@ -51,6 +51,11 @@ if(WITH_MPI)
   target_link_libraries(skprogs-common MpiFx::MpiFx)
 endif()
 
+# common routines run inside sktwocnt's OpenMP region: -fopenmp keeps their locals thread-private
+if(WITH_OMP)
+  target_link_libraries(skprogs-common OpenMP::OpenMP_Fortran)
+endif()
+
 set(moddir ${CMAKE_CURRENT_BINARY_DIR}/modfiles)
 set_target_properties(skprogs-common PROPERTIES Fortran_MODULE_DIRECTORY ${moddir})
 target_include_directories(skprogs-common PUBLIC

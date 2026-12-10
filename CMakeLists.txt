@@ -40,6 +40,10 @@ if(WITH_MPI)
   message(STATUS "MPI_Fortran_COMPILE_OPTIONS: ${MPI_Fortran_COMPILE_OPTIONS}")
 endif()
 
+if(WITH_OMP)
+  find_package(OpenMP REQUIRED COMPONENTS Fortran)
+endif()
+
 if (Libxc_FOUND AND Libxc_VERSION VERSION_LESS "6.0.0")
   message(FATAL_ERROR "SkProgs requires libXC version >=6.0.0 to work properly.")
 endif()

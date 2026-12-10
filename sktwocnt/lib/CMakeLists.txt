@@ -29,6 +29,10 @@ if(WITH_MPI)
   target_link_libraries(skprogs-sktwocnt MpiFx::MpiFx)
 endif()
 
+if(WITH_OMP)
+  target_link_libraries(skprogs-sktwocnt OpenMP::OpenMP_Fortran)
+endif()
+
 set(moddir ${CMAKE_CURRENT_BINARY_DIR}/modfiles)
 set_target_properties(skprogs-sktwocnt PROPERTIES Fortran_MODULE_DIRECTORY ${moddir})
 target_include_directories(skprogs-sktwocnt PUBLIC
