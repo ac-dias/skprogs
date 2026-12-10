@@ -6,6 +6,7 @@
 #   ./install.sh --create-env            # create a conda env "skprogs" with all dependencies (conda-forge) and use it
 #   ./install.sh --conda-env dftb-sk-gen # use the dependencies of an existing conda env
 #   ./install.sh --prefix /opt/programs/skprogs/<version> --modulefiles /usr/share/modules/modulefiles
+#   ./install.sh --conda-env dftb-sk-gen --mpi  # sktwocnt with MPI (mpifort) in addition to OpenMP
 #
 # Options:
 #   --prefix DIR         install folder (default: $HOME/opt/skprogs/<version>)
@@ -18,6 +19,9 @@
 #   --version STR        version string (default: from git describe)
 #   --build-dir DIR      CMake build folder (default: _build_install)
 #   --jobs N             parallel build jobs (default: number of cores)
+#   --mpi                build with MPI (-DWITH_MPI=TRUE; FC defaults to mpifort/mpif90; with --create-env the
+#                        env also gets openmpi). Run with: mpirun -np N sktwocnt
+#   --no-openmp          build without OpenMP (-DWITH_OMP=FALSE); OpenMP is on by default (threads: OMP_NUM_THREADS)
 #   -h, --help           this help
 #
 # Requirements: a Fortran 2003 compiler, CMake >= 3.16, LAPACK/BLAS, libXC with the Fortran 2003 interface
@@ -28,7 +32,8 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PREFIX="" ; CONDA_ENV="" ; CREATE_ENV=0 ; NO_CONDA=0
 MODULEFILES="$HOME/modulefiles" ; MODULE_NAME="skprogs" ; WRITE_MODULE=1
-VERSION="" ; BUILD="$HERE/_build_install" ; JOBS="$(nproc 2>/dev/null || echo 4)"
+VERSION="" ; BUILD="$HERE/_build_install" ; JOBS="$(nproc --all 2>/dev/null || echo 4)"
+WITH_MPI=0 ; WITH_OMP=1
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
 say() { printf '\n==> %s\n' "$*"; }
@@ -46,6 +51,8 @@ while [ $# -gt 0 ]; do
     --version) VERSION="$2"; shift ;;
     --build-dir) BUILD="$2"; shift ;;
     --jobs) JOBS="$2"; shift ;;
+    --mpi) WITH_MPI=1 ;;
+    --no-openmp) WITH_OMP=0 ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown option $1 (see --help)" ;;
   esac
@@ -74,13 +81,19 @@ if [ "$NO_CONDA" = 0 ]; then
       say "creating conda env $CONDA_ENV (conda-forge)"
       conda create -y -n "$CONDA_ENV" -c conda-forge --override-channels \
         python=3.11 numpy scipy cmake make pkg-config gfortran_linux-64 gcc_linux-64 \
-        "libxc=6.2.2=cpu*" openblas "liblapack=*=*openblas" "libblas=*=*openblas"
+        "libxc=6.2.2=cpu*" openblas "liblapack=*=*openblas" "libblas=*=*openblas" \
+        $([ "$WITH_MPI" = 1 ] && echo openmpi)
     fi
     conda activate "$CONDA_ENV" || die "conda env $CONDA_ENV not found"
   fi
   DEPS="${CONDA_PREFIX:-}"
 fi
 
+if [ "$WITH_MPI" = 1 ]; then
+  FC="${FC:-$(command -v mpifort || command -v mpif90 || true)}"
+  [ -n "$FC" ] || die "--mpi: no MPI Fortran compiler (mpifort/mpif90) found; install openmpi or mpich"
+  command -v mpirun >/dev/null || command -v mpiexec >/dev/null || die "--mpi: mpirun/mpiexec not found"
+fi
 FC="${FC:-$(command -v gfortran || command -v x86_64-conda-linux-gnu-gfortran || true)}"
 CC="${CC:-$(command -v gcc || command -v x86_64-conda-linux-gnu-gcc || true)}"
 PY="${PYTHON:-$(command -v python3 || command -v python || true)}"
@@ -95,12 +108,15 @@ echo "  sources     : $HERE"
 echo "  install     : $PREFIX"
 echo "  dependencies: ${DEPS:-system}"
 echo "  compilers   : FC=$FC CC=$CC"
+echo "  parallel    : OpenMP $([ "$WITH_OMP" = 1 ] && echo on || echo off), MPI $([ "$WITH_MPI" = 1 ] && echo on || echo off)"
 echo "  python      : $PY"
 
 # ---------------------------------------------------------------- build
 say "configuring"
 CMAKE_ARGS=(-S "$HERE" -B "$BUILD" -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_BUILD_TYPE=Release
-            -DPython3_EXECUTABLE="$PY")
+            -DPython3_EXECUTABLE="$PY"
+            -DWITH_MPI="$([ "$WITH_MPI" = 1 ] && echo TRUE || echo FALSE)"
+            -DWITH_OMP="$([ "$WITH_OMP" = 1 ] && echo TRUE || echo FALSE)")
 if [ -n "$DEPS" ]; then
   # find libXC/LAPACK in the env and keep them reachable at run time without LD_LIBRARY_PATH
   CMAKE_ARGS+=(-DCMAKE_INSTALL_RPATH="$DEPS/lib" -DCMAKE_INSTALL_RPATH_USE_LINK_PATH=ON)
@@ -109,7 +125,7 @@ if [ -n "$DEPS" ]; then
 else
   CMAKE_ARGS+=(-DCMAKE_INSTALL_RPATH_USE_LINK_PATH=ON)
 fi
-case "$(basename "$FC")" in *gfortran*) CMAKE_ARGS+=(-DTOOLCHAIN=gnu) ;; esac
+case "$(basename "$FC")" in *gfortran*|mpif*) CMAKE_ARGS+=(-DTOOLCHAIN=gnu) ;; esac
 FC="$FC" CC="$CC" cmake "${CMAKE_ARGS[@]}"
 
 say "building ($JOBS jobs)"
@@ -149,6 +165,7 @@ cat > "$PREFIX/VERSION" <<EOF
 skprogs $VERSION
 source: $HERE ($(git -C "$HERE" rev-parse HEAD 2>/dev/null || echo unknown))
 built: $(date '+%Y-%m-%d %H:%M') with FC=$FC, dependencies ${DEPS:-system}
+parallel: OpenMP $([ "$WITH_OMP" = 1 ] && echo on || echo off), MPI $([ "$WITH_MPI" = 1 ] && echo on || echo off)
 EOF
 
 say "checking the installation"
