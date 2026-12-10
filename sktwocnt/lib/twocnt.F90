@@ -883,7 +883,8 @@ contains
           & maxval(abs(skover(:, iSmallBatchStart:iSmallBatchEnd))))
       if (maxabs < inp%epsilon) then
         tFound = .true.
-        iEnd = max(iSmallBatch - 1, 1) * nDistPer1Bohr
+        ! nothing before it (r0 already past convergence): no rows, as in the serial loop
+        iEnd = (iSmallBatch - 1) * nDistPer1Bohr
         exit
       end if
     end do
