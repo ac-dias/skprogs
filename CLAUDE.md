@@ -168,7 +168,19 @@ Feito em 2026-12-10 (noite):
   `GGA-PBE96/Non-Relativistic-jobs` (sem o deepcopy falha ~1 em 3). dftb_sk_gen passa -j = núcleos por par (se o
   skgen aceitar --jobs).
 
+Teste do job MPI do CI (2026-12-10, fim do dia):
+- A falha única do job mpich + libxc 7 (TEST_MPI_PROCS=2) em e73ce61 derrubou os 11 testes em ~2 s cada: problema do
+  runner naquela execução, não do código. Estresse no GitHub: o job repetido 8 vezes em paralelo, 8/8 verdes.
+- CI agora mostra a saída do sktwocnt (twocnt.*/output) quando um teste falha (antes ficava escondida pelo skgen).
+- Reprodução local (env conda mpich 5.0.2 + libxc 7.0.0 + compiladores conda-forge, build Debug, -DTEST_MPI_PROCS=2,
+  ctest -j1): 1ª rodada interrompida no teste 9/12, todos aprovados até ali. Faltou repetir ~10 vezes (cada rodada
+  ~5 min em Debug). Para retomar: conda create -p <env> -c conda-forge c-compiler cxx-compiler fortran-compiler
+  openblas libopenblas cmake fypp numpy scipy python=3.12 libxc=7.0.0 mpich mpich-mpifort; build dentro das fontes
+  (ex. t_build_mpich) com FC/CC do env; loop de ctest -j1.
+
 Em aberto:
+0. Terminar a reprodução local do job MPI (acima) e, se o CI voltar a falhar, ler a saída do sktwocnt que o passo
+   novo mostra.
 1. Menor: `ctest` não define OMP_NUM_THREADS sozinho (o CI define 2).
 2. slateratom: pré-calcular as normalizações de `basis_times_basis*` por função de base (hoje por ponto);
    GPU depois (seção acima).
