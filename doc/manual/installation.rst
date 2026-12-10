@@ -41,11 +41,12 @@ environment modules (Environment Modules or Lmod) it also writes a modulefile.
 
 Typical uses::
 
-  ./install.sh --create-env                # new conda env "skprogs" with all dependencies (conda-forge)
+  ./install.sh --create-env                # new conda env "skprogs" (conda-forge)
   ./install.sh --conda-env myenv           # dependencies from an existing conda env
   ./install.sh --no-conda                  # system compilers and libraries
   ./install.sh --conda-env myenv --mpi     # also MPI (mpifort from the env)
-  ./install.sh --prefix /opt/programs/skprogs/VERSION --modulefiles /usr/share/modules/modulefiles
+  ./install.sh --prefix /opt/programs/skprogs/VERSION \
+               --modulefiles /usr/share/modules/modulefiles
 
 Then::
 
@@ -102,7 +103,8 @@ Option 2: CMake by hand
 
 ::
 
-  FC=gfortran cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$HOME/opt/skprogs -B _build .
+  FC=gfortran cmake -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_INSTALL_PREFIX=$HOME/opt/skprogs -B _build .
   cmake --build _build -- -j
   cmake --install _build
 

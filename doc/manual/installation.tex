@@ -1,0 +1,260 @@
+% generated from installation.rst with pandoc, then edited; keep both in step
+\chapter{Installation}\label{ch:installation}
+
+This guide explains how to build and install SkProgs
+(\texttt{slateratom}, \texttt{sktwocnt} and the \texttt{sktools} Python
+scripts such as \texttt{skgen}) on a workstation or a cluster, with or
+without parallelisation. How to run the programs is described in
+chapter~\ref{ch:usage}.
+
+\hypertarget{requirements}{%
+\section{Requirements}\label{requirements}}
+
+\begin{itemize}
+\tightlist
+\item
+  A Fortran 2003 compiler (tested: gfortran; the CI also builds with
+  Intel \texttt{ifx}) and a C compiler.
+\item
+  CMake \textgreater{}= 3.16 and \texttt{make}.
+\item
+  LAPACK/BLAS (e.g. OpenBLAS or MKL).
+\item
+  libXC \textbf{6 or 7} with the Fortran 2003 interface
+  (\texttt{libxcf03}). Fortran module files only work with the compiler
+  (and version) that built them, so libXC must come from the same
+  compiler as SkProgs: take both from the same conda environment, or
+  build libXC yourself (see \protect\hyperlink{libxc-from-source}{libXC
+  from source}).
+\item
+  Python 3 with \texttt{numpy} and \texttt{scipy} (for \texttt{skgen}
+  and the other scripts).
+\item
+  \texttt{fypp} (Fortran preprocessor; fetched by pip/conda, see below).
+\item
+  Optional, for MPI: an MPI library with Fortran bindings built by the
+  same compiler (OpenMPI or MPICH). MpiFx is downloaded during the build
+  if it is not installed.
+\item
+  Optional: OpenMP is part of gfortran and \texttt{ifx}; nothing to
+  install.
+\end{itemize}
+
+\hypertarget{option-1-install.sh-recommended-for-this-fork}{%
+\section{\texorpdfstring{Option 1: \texttt{install.sh} (recommended for
+this
+fork)}{Option 1: install.sh (recommended for this fork)}}\label{option-1-install.sh-recommended-for-this-fork}}
+
+\texttt{install.sh} in the top folder configures, builds, tests the
+result and installs everything into one folder per version.
+\texttt{skgen} and the other scripts get launchers that work without
+\texttt{PYTHONPATH}. On machines with environment modules (Environment
+Modules or Lmod) it also writes a modulefile.
+
+Typical uses:
+
+\begin{verbatim}
+./install.sh --create-env                # new conda env "skprogs" (conda-forge)
+./install.sh --conda-env myenv           # dependencies from an existing conda env
+./install.sh --no-conda                  # system compilers and libraries
+./install.sh --conda-env myenv --mpi     # also MPI (mpifort from the env)
+./install.sh --prefix /opt/programs/skprogs/VERSION \
+             --modulefiles /usr/share/modules/modulefiles
+\end{verbatim}
+
+Then:
+
+\begin{verbatim}
+module load skprogs/VERSION                     # if a modulefile was written
+source PREFIX/bin/skprogs-activate.sh           # otherwise
+\end{verbatim}
+
+Options:
+
+\begin{longtable}[]{@{}l>{\raggedright\arraybackslash}p{0.6\linewidth}@{}}
+\toprule
+\endhead
+\texttt{-\/-prefix\ DIR} & install folder (default
+\texttt{\$HOME/opt/skprogs/\textless{}version\textgreater{}})\tabularnewline
+\texttt{-\/-conda-env\ NAME} & take compilers, libXC, LAPACK and Python
+from this conda env (a name or a path)\tabularnewline
+\texttt{-\/-create-env\ {[}NAME{]}} & create that env first (default
+name \texttt{skprogs}); with \texttt{-\/-mpi} it also gets
+\texttt{openmpi}\tabularnewline
+\texttt{-\/-no-conda} & ignore any active conda env; use the system
+tools\tabularnewline
+\texttt{-\/-mpi} & build with MPI (\texttt{-DWITH\_MPI=TRUE}); the
+Fortran compiler defaults to
+\texttt{mpifort}/\texttt{mpif90}\tabularnewline
+\texttt{-\/-no-openmp} & build without OpenMP
+(\texttt{-DWITH\_OMP=FALSE})\tabularnewline
+\texttt{-\/-modulefiles\ DIR} & where to write the modulefile (default
+\texttt{\$HOME/modulefiles})\tabularnewline
+\texttt{-\/-module-name\ NAME} & module name (default
+\texttt{skprogs})\tabularnewline
+\texttt{-\/-no-module} & do not write a modulefile\tabularnewline
+\texttt{-\/-version\ STR} & version string (default: from
+\texttt{git\ describe})\tabularnewline
+\texttt{-\/-build-dir\ DIR} & CMake build folder (default
+\texttt{\_build\_install})\tabularnewline
+\texttt{-\/-jobs\ N} & parallel build jobs (default: all hardware
+threads)\tabularnewline
+\bottomrule
+\end{longtable}
+
+\texttt{FC}, \texttt{CC} and \texttt{PYTHON} in the environment override
+the compilers and the Python interpreter that are found automatically.
+The installed folder holds a \texttt{VERSION} file with the source
+commit, compiler and parallel options.
+
+\hypertarget{using-an-mpi-from-a-module}{%
+\subsection{Using an MPI from a
+module}\label{using-an-mpi-from-a-module}}
+
+The MPI compiler wrapper, libXC and SkProgs must share one compiler. If
+your cluster provides MPI as a module, load it together with a libXC
+built by the same compiler, then:
+
+\begin{verbatim}
+module load openmpi            # example
+FC=mpifort ./install.sh --no-conda --mpi
+\end{verbatim}
+
+If the MPI module was built by another compiler version than the libXC
+you have, CMake stops with errors about module files (\texttt{*.mod})
+"created by a different version of GNU Fortran". The simplest fix is a
+conda env where all three come from conda-forge:
+
+\begin{verbatim}
+conda create -n skprogs-mpi -c conda-forge --override-channels \
+    python=3.11 numpy scipy cmake make pkg-config fypp gfortran gcc \
+    openmpi "libxc=6.2.2=cpu*" openblas
+./install.sh --conda-env skprogs-mpi --mpi
+\end{verbatim}
+
+\hypertarget{option-2-cmake-by-hand}{%
+\section{Option 2: CMake by hand}\label{option-2-cmake-by-hand}}
+
+\begin{verbatim}
+FC=gfortran cmake -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=$HOME/opt/skprogs -B _build .
+cmake --build _build -- -j
+cmake --install _build
+\end{verbatim}
+
+If libXC is in a non-standard place, point CMake to it with
+\texttt{CMAKE\_PREFIX\_PATH} (libXC built with CMake) or
+\texttt{PKG\_CONFIG\_PATH} (built with autotools):
+
+\begin{verbatim}
+CMAKE_PREFIX_PATH=/path/to/libxc FC=gfortran cmake [...]
+\end{verbatim}
+
+Build options:
+
+\begin{longtable}[]{@{}ll>{\raggedright\arraybackslash}p{0.48\linewidth}@{}}
+\toprule
+\endhead
+\texttt{WITH\_OMP} & \texttt{TRUE} & OpenMP threads in
+\texttt{sktwocnt}\tabularnewline
+\texttt{WITH\_MPI} & \texttt{FALSE} & MPI ranks in \texttt{sktwocnt}
+(use the MPI wrapper, e.g. \texttt{FC=mpifort})\tabularnewline
+\texttt{TEST\_MPI\_PROCS} & \texttt{1} & MPI ranks used by
+\texttt{ctest}\tabularnewline
+\texttt{CMAKE\_BUILD\_TYPE} \texttt{TOOLCHAIN} & \texttt{Release} &
+\texttt{Release}, \texttt{RelWithDebInfo} or \texttt{Debug}
+\texttt{gnu}, \texttt{intel}, ... (\texttt{sys/*.cmake})\tabularnewline
+\bottomrule
+\end{longtable}
+
+Example, MPI + OpenMP:
+
+\begin{verbatim}
+FC=mpifort cmake -DWITH_MPI=TRUE -DWITH_OMP=TRUE -DCMAKE_BUILD_TYPE=Release -B _build .
+\end{verbatim}
+
+\texttt{cmake\ -\/-install} installs \texttt{sktools} with pip. The
+current \texttt{sktools} uses the \texttt{hatchling} build backend; if
+pip cannot get it (offline machines), use \texttt{install.sh}, which
+copies the package instead.
+
+\hypertarget{option-3-conda-package-upstream-release}{%
+\section{Option 3: conda package (upstream
+release)}\label{option-3-conda-package-upstream-release}}
+
+The upstream release (without the changes of this fork) is on
+conda-forge:
+
+\begin{verbatim}
+conda create -n skprogs -c conda-forge skprogs skprogs-python
+\end{verbatim}
+
+\hypertarget{testing}{%
+\section{Testing}\label{testing}}
+
+The regression tests must run inside the source tree (e.g. a build
+folder \texttt{\_build} or \texttt{t\_build} in the top folder):
+
+\begin{verbatim}
+cd _build
+OMP_NUM_THREADS=2 ctest -j 4          # OpenMP build
+ctest                                 # MPI build: TEST_MPI_PROCS ranks each
+\end{verbatim}
+
+The test driver imports \texttt{sktools} with the configured Python. If
+another, older \texttt{sktools} is installed in that Python (e.g. in a
+conda env on your \texttt{PATH}), the tests can fail while reading
+SK-files (\texttt{IndexError}): configure with a Python that has no
+\texttt{sktools} installed, or use \texttt{-DPython3\_EXECUTABLE=...}.
+
+\hypertarget{libxc-from-source}{%
+\section{libXC from source}\label{libxc-from-source}}
+
+\begin{verbatim}
+git clone https://gitlab.com/libxc/libxc.git && cd libxc && git checkout 6.2.2
+FC=gfortran CC=gcc cmake -DENABLE_FORTRAN=True -DCMAKE_INSTALL_PREFIX=$HOME/opt/libxc \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -B _build .
+cmake --build _build -- -j && cmake --install _build
+\end{verbatim}
+
+\texttt{-DCMAKE\_POLICY\_VERSION\_MINIMUM=3.5} is needed with CMake 4,
+which rejects the old \texttt{cmake\_minimum\_required} of libXC 6.
+
+\hypertarget{after-installing}{%
+\section{After installing}\label{after-installing}}
+
+\begin{itemize}
+\tightlist
+\item
+  Check: \texttt{sktwocnt} prints
+  \texttt{OpenMP\ threads:\ \textless{}n\textgreater{}} at start (OpenMP
+  builds).
+\item
+  Set \texttt{OMP\_NUM\_THREADS} in your job scripts (see the
+  parallelisation section of chapter~\ref{ch:usage}). A shell profile that
+  exports \texttt{OMP\_NUM\_THREADS=1} makes \texttt{sktwocnt} serial.
+\item
+  dftb\_sk\_gen:
+  \texttt{dftb-sk-gen\ config\ set\ skprogs.bin\_dir\ PREFIX/bin}.
+\end{itemize}
+
+\hypertarget{troubleshooting}{%
+\section{Troubleshooting}\label{troubleshooting}}
+
+\begin{description}
+\item[\texttt{...\ .mod\ ...\ created\ by\ a\ different\ version\ of\ GNU\ Fortran}]
+libXC, MPI and SkProgs were built by different compilers. Use one conda
+env (see \protect\hyperlink{using-an-mpi-from-a-module}{Using an MPI
+from a module}) or rebuild libXC.
+\item[\texttt{SkProgs\ requires\ libXC\ version\ \textgreater{}=6.0.0}]
+Install libXC 6 or 7 with the Fortran interface.
+\item[\texttt{sktwocnt} uses one core only]
+\texttt{OMP\_NUM\_THREADS=1} is set (look in
+\texttt{\textasciitilde{}/.bashrc}), or the build has
+\texttt{WITH\_OMP=FALSE} (no \texttt{OpenMP\ threads} line in the
+output).
+\item[MPI run hangs or refuses ranks]
+OpenMPI refuses more ranks than cores unless \texttt{-\/-oversubscribe}
+is given; with ranks × threads, keep the product at or below the number
+of physical cores.
+\end{description}

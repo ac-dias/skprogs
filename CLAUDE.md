@@ -125,7 +125,7 @@ específico deste fork.
 ## Estado (2026-12-10): main = original atual + otimizações + OpenMP
 - A `main` do fork agora é o merge do branch `upstream-sktwocnt-speedup` (base `upstream/main` 0d5edc7):
   otimizações seriais do sktwocnt (a2baaad), OpenMP no laço de distâncias (183261b, 163fc9f, 56de197),
-  documentação `doc/usage.rst` (5fb8163; agora `docs/manual/usage.rst`). Desenho e plano em `docs/superpowers/`.
+  documentação `doc/usage.rst` (5fb8163; agora `doc/manual/usage.rst`). Desenho e plano em `doc/devel/superpowers/`.
 - OpenMP: `WITH_OMP` (padrão TRUE), `OMP_NUM_THREADS` threads por processo; cada distância é calculada
   inteira por uma thread → tabelas idênticas para qualquer nº de threads (testado 1..24, 7 entradas reais,
   diferença 0). Com 1 thread roda o laço serial (dentro da região OpenMP o gfortran não embutia
@@ -148,7 +148,9 @@ Feito em 2026-12-10 (branch `ci-fix`, depois merge na main):
 - M1 corrigido: r0 já convergido → 0 linhas também com bloco aumentado.
 - CI consertado (falhava também no original): um só `mamba install` num env novo (erro de cache do libmamba ao
   instalar em sequência no base), libxc com `-DCMAKE_POLICY_VERSION_MINIMUM=3.5` (CMake 4), OMP_NUM_THREADS=2.
-- Manual em inglês em `docs/manual/` (installation.rst, usage.rst — movido de doc/usage.rst —, README.rst).
+- Manual em inglês em `doc/manual/`: installation.rst, usage.rst (movido de doc/usage.rst), README.rst e a versão
+  PDF (`skprogs-manual.tex` + `installation.tex`/`usage.tex`, gerados do rst com pandoc e ajustados à mão;
+  `latexmk -pdf skprogs-manual.tex`). A pasta `docs/` foi juntada em `doc/` (notas de design em `doc/devel/superpowers`).
 - dftb_sk_gen: `twocnt_parallel.py` trocado por OMP_NUM_THREADS por par (branch `skprogs-openmp` de lá).
 
 Em aberto:

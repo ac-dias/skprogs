@@ -1,0 +1,55 @@
+% SkProgs manual (fork ac-dias/skprogs). Build: latexmk -pdf skprogs-manual.tex
+\documentclass[11pt,a4paper]{report}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\DeclareUnicodeCharacter{00D7}{\ensuremath{\times}}
+\DeclareUnicodeCharacter{2260}{\ensuremath{\neq}}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{longtable,booktabs,array}
+\usepackage{calc}
+\usepackage{xcolor}
+\usepackage{fancyvrb}
+\usepackage[hidelinks]{hyperref}
+\usepackage{parskip}
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+% pandoc writes literal blocks as verbatim; keep long command lines inside the margin
+\fvset{fontsize=\small}
+\RecustomVerbatimEnvironment{verbatim}{Verbatim}{fontsize=\small,frame=leftline,framerule=0.6pt,rulecolor=\color{gray}}
+\setcounter{tocdepth}{1}
+% long \texttt words (options, file names) cannot be hyphenated: let the line break before them
+\setlength{\emergencystretch}{3em}
+
+\title{\textbf{SkProgs}\\[0.5em]\large Installation and usage manual\\[0.3em]
+  \normalsize slateratom, sktwocnt and skgen: the electronic part of Slater--Koster files for DFTB}
+\author{Fork \href{https://github.com/ac-dias/skprogs}{ac-dias/skprogs} of
+  \href{https://github.com/dftbplus/skprogs}{dftbplus/skprogs}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\chapter*{About this manual}
+\addcontentsline{toc}{chapter}{About this manual}
+SkProgs generates the electronic part of Slater--Koster (SK) files for the
+DFTB method: \texttt{slateratom} (atomic calculations), \texttt{sktwocnt}
+(two-center integrals) and the \texttt{sktools} Python scripts, mainly the
+driver \texttt{skgen}. Chapter~\ref{ch:installation} explains how to build and
+install the package, with OpenMP and MPI; chapter~\ref{ch:usage} explains how
+to run the programs, the structure of their inputs and how to run
+\texttt{sktwocnt} in parallel.
+
+This fork is based on the current upstream \texttt{main} and produces the same
+tables as upstream. Its changes (faster \texttt{sktwocnt}, OpenMP,
+\texttt{install.sh}) are listed in the top-level \texttt{README.rst}. SkProgs
+is released under the GNU Lesser General Public License, version~3 or later.
+
+The same text is available as reStructuredText in \texttt{doc/manual}
+(\texttt{installation.rst}, \texttt{usage.rst}), readable directly on GitHub.
+
+\input{installation}
+\input{usage}
+
+\end{document}

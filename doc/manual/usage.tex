@@ -1,0 +1,495 @@
+% generated from usage.rst with pandoc, then edited; keep both in step
+\chapter{Usage}\label{ch:usage}
+
+This guide explains how to run the SkProgs codes, how their inputs are
+structured and how to run them in parallel. Installation is described in
+chapter~\ref{ch:installation}.
+
+\hypertarget{overview}{%
+\section{Overview}\label{overview}}
+
+The electronic part of a Slater-Koster (SK) table is generated in two
+stages: atomic calculations (one-center) and dimer integrals
+(two-center). The programs involved are:
+
+\begin{description}
+\item[\texttt{skgen} (Python, package \texttt{sktools})]
+Driver. Reads \texttt{skdef.hsd}, writes the inputs of the binaries
+below, runs them, caches their results in a build directory and
+assembles the SK-files. Normally the only program you call.
+\item[\texttt{slateratom} (Fortran)]
+Atomic DFT (or HF) in a Slater-type basis. Computes the free atom
+(eigenlevels, Hubbard values, spin couplings) and the compressed atoms
+whose wave functions and densities/potentials enter the two-center
+integrals.
+\item[\texttt{sktwocnt} (Fortran)]
+Two-center integrals: Hamiltonian and overlap matrix elements of an atom
+pair on a grid of dimer distances. Usually the most expensive step, and
+the one that runs in parallel (MPI and/or OpenMP, see
+\protect\hyperlink{parallelisation}{Parallelisation}).
+\end{description}
+
+Helper scripts (also from \texttt{sktools}):
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{collectspinw}: collects spin-coupling constants into a DFTB+
+  input block.
+\item
+  \texttt{collectwavecoeffs}: collects wave-function coefficients (e.g.
+  for waveplot).
+\item
+  \texttt{skdiff}: compares two sets of SK-files.
+\item
+  \texttt{skmanip}: manipulates SK-files.
+\item
+  \texttt{skexp}: helps generating Slater-type exponents.
+\item
+  \texttt{splinerepfit}: fits a spline repulsive.
+\end{itemize}
+
+Each script prints its options with \texttt{-h}.
+
+\hypertarget{quick-start}{%
+\section{Quick start}\label{quick-start}}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  Make the programs available. For a build from source:
+
+\begin{verbatim}
+source <SKPROGS_INSTALL_FOLDER>/bin/skprogs-activate.sh
+\end{verbatim}
+\item
+  Write a \texttt{skdef.hsd} for your elements (see
+  \protect\hyperlink{the-skdef.hsd-file}{The skdef.hsd file} and the
+  \texttt{examples/} folder).
+\item
+  Generate the SK-files, e.g. for C, H, O with dummy (zero) repulsives:
+
+\begin{verbatim}
+export OMP_NUM_THREADS=8
+skgen -o slateratom -t sktwocnt sktable -d C,H,O C,H,O
+\end{verbatim}
+\end{enumerate}
+
+The SK-files (\texttt{C-C.skf}, \texttt{C-H.skf}, ...) are written to
+the current folder (\texttt{-o\ OUTDIR} to change it). Intermediate
+calculations are kept in \texttt{\_build/} (\texttt{-b\ BUILDDIR}) and
+reused by later runs with the same parameters, so changing one element
+only recomputes what depends on it.
+
+Useful \texttt{skgen} options (\texttt{skgen\ -h},
+\texttt{skgen\ \textless{}subcommand\textgreater{}\ -h}):
+
+\begin{longtable}[]{@{}l>{\raggedright\arraybackslash}p{0.6\linewidth}@{}}
+\toprule
+\endhead
+\texttt{-c\ CONFIGFILE} & input file (default
+\texttt{./skdef.hsd})\tabularnewline
+\texttt{-b\ BUILDDIR} & build/cache directory (default
+\texttt{\_build})\tabularnewline
+\texttt{-I\ INCLUDEDIR} & further directories searched for cached
+results\tabularnewline
+\texttt{-o\ ONECNT\_BINARY} & one-center binary, e.g.
+\texttt{slateratom}\tabularnewline
+\texttt{-t\ TWOCNT\_BINARY} & two-center binary, e.g. \texttt{sktwocnt}
+or \texttt{"mpirun\ -np\ 4\ sktwocnt"}\tabularnewline
+\texttt{-l\ LEVEL} & log level: \texttt{debug}, \texttt{info},
+\texttt{warning}, \texttt{error}\tabularnewline
+\bottomrule
+\end{longtable}
+
+Subcommands: \texttt{atom} (free atom), \texttt{denscomp} (density
+compression), \texttt{wavecomp} (wave-function compression),
+\texttt{twocnt} (two-center integrals), \texttt{sktable} (complete
+SK-files for element pairs; \texttt{-d} adds a dummy repulsive).
+
+\hypertarget{the-skdef.hsd-file}{%
+\section{The skdef.hsd file}\label{the-skdef.hsd-file}}
+
+\texttt{skdef.hsd} is written in the HSD format (as DFTB+ inputs).
+Keywords are case insensitive. Variables defined with
+\texttt{\$NAME\ =\ ...} (or \texttt{\$NAME\ \{\ ...\ \}}) can be reused
+with \texttt{\$NAME}. The file has five top-level entries:
+
+\begin{verbatim}
+SkdefVersion = 1
+
+Globals { ... }              # functional and superposition
+AtomParameters { ... }       # atoms: configuration and compressions
+OnecenterParameters { ... }  # how the atoms are computed
+TwoCenterParameters { ... }  # how the dimer integrals are computed
+\end{verbatim}
+
+\hypertarget{globals}{%
+\subsection{Globals}\label{globals}}
+
+\begin{description}
+\item[\texttt{XCFunctional}]
+One of
+
+\begin{itemize}
+\tightlist
+\item
+  (semi-)local: \texttt{LDA\ \{\}}, \texttt{PBE\ \{\}},
+  \texttt{BLYP\ \{\}}
+\item
+  long-range corrected: \texttt{LCY-PBE\ \{\ omega\ =\ 0.3\ \}},
+  \texttt{LCY-BNL\ \{\ omega\ =\ 0.3\ \}}
+\item
+  global hybrids: \texttt{PBE0\ \{\ alpha\ =\ 0.25\ \}},
+  \texttt{B3LYP\ \{\}}
+\item
+  CAM:
+  \texttt{CAMY-PBEh\ \{\ omega\ =\ 0.3;\ alpha\ =\ 0.25;\ beta\ =\ 0.75\ \}},
+  \texttt{CAMY-B3LYP\ \{\ omega\ =\ 0.3;\ alpha\ =\ 0.19;\ beta\ =\ 0.46\ \}}
+\end{itemize}
+\item[\texttt{Superposition}]
+\texttt{density} or \texttt{potential}: how the dimer potential is built
+from the atomic quantities.
+\end{description}
+
+\hypertarget{atomparameters}{%
+\subsection{AtomParameters}\label{atomparameters}}
+
+One block per element:
+
+\begin{verbatim}
+C {
+  AtomConfig {
+    AtomicNumber = 6
+    Mass = 12.01
+    Occupations {          # spin up, spin down
+      1S = 1.0 1.0
+      2S = 1.0 1.0
+      2P = 1.0 1.0
+    }
+    ValenceShells = 2s 2p
+    Relativistics = None   # or Zora
+  }
+  DftbAtom {
+    ShellResolved = No
+    DensityCompression = PowerCompression { Power = 2; Radius = 7.0 }
+    WaveCompressions = SingleAtomCompressions {
+      S = PowerCompression { Power = 2; Radius = 2.7 }
+      P = PowerCompression { Power = 2; Radius = 2.7 }
+    }
+    # optional: CustomizedOnsites { ... }, CustomizedHubbards { ... },
+    #           CustomizedOccupations { ... }   (values per shell, e.g. 2P = ...)
+  }
+}
+\end{verbatim}
+
+Compression potentials:
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{PowerCompression\ \{\ Power\ =\ n;\ Radius\ =\ r0\ \}}:
+  \texttt{(r/r0)\^{}n}.
+\item
+  \texttt{WoodsSaxonCompression\ \{\ W\ =\ 100.0;\ a\ =\ 2.0;\ r0\ =\ 6.0\ \}}:
+  Woods-Saxon potential (J. Chem. Theory Comput. 12, 53 (2016), eq. 4);
+  \texttt{W} defaults to 100.
+\end{itemize}
+
+Occupation sets can be shared through variables
+(\texttt{\$OCCUPATIONS\_Ne\ \{\ ...\ \}}), as in
+\texttt{examples/mio/skdef.hsd}.
+
+\hypertarget{onecenterparameters}{%
+\subsection{OnecenterParameters}\label{onecenterparameters}}
+
+One block per element, choosing the atomic calculator:
+
+\begin{verbatim}
+C {
+  DeltaFilling = 0.01
+  Calculator = SlaterAtom {
+    Exponents {
+      S = 0.5 1.14 2.62 6.0
+      P = 0.5 1.14 2.62 6.0
+    }
+    MaxPowers {
+      S = 3
+      P = 3
+    }
+    # optional: ScfTolerance = 1e-10, MaxScfIterations = 120
+  }
+}
+\end{verbatim}
+
+\texttt{DeltaFilling} is the occupation change used for the
+finite-difference Hubbard values. \texttt{Exponents} are the Slater
+exponents per angular momentum, \texttt{MaxPowers} the highest
+polynomial power per angular momentum.
+
+\hypertarget{twocenterparameters}{%
+\subsection{TwoCenterParameters}\label{twocenterparameters}}
+
+Grid and calculator per element pair, usually through variables:
+
+\begin{verbatim}
+TwoCenterParameters {
+  $EqGrid = EquidistantGrid {
+    GridStart = 0.4        # first distance (Bohr)
+    GridSeparation = 0.02  # distance step (Bohr)
+    Tolerance = 5e-5       # integrals below this end the table
+    MaxDistance = 40.0     # see below
+  }
+  $SkTwocnt_400_200 = Sktwocnt {
+    IntegrationPoints = 400 200   # radial and angular points
+  }
+  C-C { Grid = $EqGrid; Calculator = $SkTwocnt_400_200 }
+  C-H { Grid = $EqGrid; Calculator = $SkTwocnt_400_200 }
+}
+\end{verbatim}
+
+\begin{description}
+\item[\texttt{MaxDistance} \textgreater{} 0]
+Dynamic length: distances are computed in batches of 1 Bohr until a
+whole batch is below \texttt{Tolerance} (that batch is dropped) or
+\texttt{MaxDistance} is passed.
+\item[\texttt{MaxDistance} \textless{} 0]
+Fixed length: the table goes up to
+\texttt{\textbar{}MaxDistance\textbar{}}.
+\end{description}
+
+Every pair of the elements given to \texttt{skgen\ sktable} must be
+listed (for \texttt{A-B} with A ≠ B, one of \texttt{A-B}/\texttt{B-A} is
+enough).
+
+\hypertarget{low-level-inputs}{%
+\section{Low-level inputs}\label{low-level-inputs}}
+
+\texttt{skgen} writes these files itself; you only need them to run a
+binary by hand, e.g. for testing or profiling. Each
+\texttt{\_build/\textless{}pair\textgreater{}/twocnt.*} and
+\texttt{\_build/\textless{}element\textgreater{}/*} folder holds a
+ready-to-run input.
+
+\hypertarget{sktwocnt}{%
+\subsection{sktwocnt}\label{sktwocnt}}
+
+\texttt{sktwocnt} reads \texttt{./sktwocnt.in} (not standard input) and
+writes \texttt{at1-at2.ham.dat} and \texttt{at1-at2.over.dat}: first
+line = number of rows, then one row per distance with all integrals of
+the pair. Text after \texttt{\#} is a comment. Layout:
+
+\begin{verbatim}
+homo density 2              # homo|hetero, density|potential, functional
+[functional parameters]     # only for hybrids/range-separated, see below
+0.4 0.02 5e-05 40.0         # r0, dr, tolerance, maxdist (<0: fixed length)
+400 200                     # radial and angular integration points
+<atom 1>
+<atom 2>                    # only for hetero
+\end{verbatim}
+
+Functional numbers: 1 LDA-PW91, 2 GGA-PBE96, 3 GGA-BLYP, 4 LCY-PBE96, 5
+LCY-BNL, 6 PBE0, 7 B3LYP, 8 CAMY-B3LYP, 9 CAMY-PBEh. Extra lines:
+
+\begin{itemize}
+\tightlist
+\item
+  LCY (4, 5): \texttt{omega}, then
+  \texttt{nRadial\ nAngular\ ll\_max\ rm}
+\item
+  PBE0 (6): \texttt{alpha}, then \texttt{nRadial\ nAngular\ ll\_max\ rm}
+\item
+  B3LYP (7): \texttt{nRadial\ nAngular\ ll\_max\ rm}
+\item
+  CAMY (8, 9): \texttt{omega\ alpha\ beta}, then
+  \texttt{nRadial\ nAngular\ ll\_max\ rm}
+\end{itemize}
+
+Atom block:
+
+\begin{verbatim}
+2                           # nr. of basis functions (+ nr. of core orbitals
+                            #   for hybrids/range-separated)
+'wave1_2s.dat' 0            # file and angular momentum, one per function
+'wave1_2p.dat' 1
+['core_1s.dat' 0 2.0]       # core file, l, occupation (hybrids only)
+'potentials1.dat'           # atomic potentials
+'density1.dat'              # density (or noread for potential superposition)
+\end{verbatim}
+
+sktwocnt prints \texttt{OpenMP\ threads:\ \textless{}n\textgreater{}}
+when built with OpenMP.
+
+\hypertarget{slateratom}{%
+\subsection{slateratom}\label{slateratom}}
+
+\texttt{slateratom} reads standard input
+(\texttt{slateratom\ \textless{}\ slateratom.in}); text after the values
+on a line is ignored, so lines can carry comments. Example (N, PBE,
+power compression):
+
+\begin{verbatim}
+7 1 120 1e-10 .false.   # Z, max. l, max. SCF iterations, SCF tolerance, ZORA
+3                       # functional
+1                       # compression type for l = 0 (0 none, 1 power, 2 Woods-Saxon)
+1                       # compression type for l = 1 (must be the same for all l)
+2.2 2                   # r0 and power for l = 0 (Woods-Saxon: W a r0)
+2.2 2                   # r0 and power for l = 1
+2                       # nr. of occupied shells, l = 0
+1                       # nr. of occupied shells, l = 1
+4 2                     # nr. of exponents (<= 10) and max. power, l = 0
+4 2                     # same, l = 1
+.false.                 # generate exponents automatically?
+0.5                     # exponents, l = 0 (or "min max" per l if automatic)
+1.2
+2.9
+7.0
+0.5                     # exponents, l = 1
+1.2
+2.9
+7.0
+.false.                 # print eigenvectors?
+2 0.1                   # mixer (1 simple, 2 Broyden) and mixing factor
+1 1                     # occupations up/down: l = 0, shell 1
+1 1                     #                      l = 0, shell 2
+1.5 1.5                 #                      l = 1, shell 1
+1 2                     # principal quantum numbers written, l = 0: from to
+1 2                     # same, l = 1
+\end{verbatim}
+
+Functional numbers: 0 HF, 1 X-Alpha (followed by a line with the alpha
+parameter), 2 LDA-PW91, 3 GGA-PBE96, 4 GGA-BLYP, 5 LCY-PBE96, 6 LCY-BNL,
+7 PBE0, 8 B3LYP, 9 CAMY-B3LYP, 10 CAMY-PBEh. After the functional line:
+LCY reads \texttt{omega}; PBE0 reads \texttt{alpha}; CAMY reads
+\texttt{omega\ alpha\ beta}; LCY, CAMY and the global hybrids then read
+\texttt{nRadial\ nAngular\ ll\_max\ rm}. ZORA is DFT only; max. l is 4.
+
+\hypertarget{parallelisation}{%
+\section{Parallelisation}\label{parallelisation}}
+
+\hypertarget{what-runs-in-parallel}{%
+\subsection{What runs in parallel}\label{what-runs-in-parallel}}
+
+Only \texttt{sktwocnt} is parallel. Its dimer distances are independent,
+so each batch of distances is shared among MPI ranks and, within each
+rank, among OpenMP threads. Every distance is computed whole by one
+thread, so the tables do not depend on the number of ranks or threads.
+With dynamic length (\texttt{MaxDistance} \textgreater{} 0) a batch
+normally holds 1 Bohr of distances (\texttt{ceil(1/GridSeparation)});
+when ranks × threads exceed that, the batch grows to ranks × threads and
+the result is cropped back to the 1 Bohr batches, so the table is the
+same as in a serial run, at the cost of at most one extra batch of
+discarded distances. With fixed length the whole grid is one batch.
+
+\texttt{slateratom} is serial. \texttt{skgen} runs its calculations one
+after the other.
+
+\hypertarget{build-flags-cmake}{%
+\subsection{Build flags (CMake)}\label{build-flags-cmake}}
+
+\begin{longtable}[]{@{}ll>{\raggedright\arraybackslash}p{0.48\linewidth}@{}}
+\toprule
+\endhead
+\texttt{WITH\_OMP} & \texttt{TRUE} & OpenMP threads in
+\texttt{sktwocnt}\tabularnewline
+\texttt{WITH\_MPI} & \texttt{FALSE} & MPI ranks in \texttt{sktwocnt}
+(needs an MPI compiler; MpiFx is fetched if not found)\tabularnewline
+\texttt{TEST\_MPI\_PROCS} & \texttt{1} & MPI ranks used by
+\texttt{ctest}\tabularnewline
+\bottomrule
+\end{longtable}
+
+For example:
+
+\begin{verbatim}
+FC=gfortran cmake -DWITH_OMP=TRUE -DWITH_MPI=TRUE -B _build .
+\end{verbatim}
+
+\hypertarget{runtime-settings}{%
+\subsection{Runtime settings}\label{runtime-settings}}
+
+\begin{description}
+\item[\texttt{OMP\_NUM\_THREADS}]
+Threads per \texttt{sktwocnt} process. \textbf{Always set it}: if it is
+unset the OpenMP runtime uses every hardware thread of the machine,
+which oversubscribes the node when several processes run at once.
+\texttt{sktwocnt} prints
+\texttt{OpenMP\ threads:\ \textless{}n\textgreater{}} at start.
+\item[MPI ranks]
+Prepend the launcher to the two-center binary given to \texttt{skgen}:
+
+\begin{verbatim}
+skgen -o slateratom -t "mpirun -np 4 sktwocnt" sktable -d C C
+\end{verbatim}
+\end{description}
+
+Both combine: 4 ranks × 8 threads use 32 cores:
+
+\begin{verbatim}
+export OMP_NUM_THREADS=8
+skgen -o slateratom -t "mpirun -np 4 sktwocnt" sktable -d C C
+\end{verbatim}
+
+\texttt{OMP\_PROC\_BIND=close} (and \texttt{OMP\_PLACES=cores}) can help
+on large nodes by keeping threads on their cores.
+
+\hypertarget{recommendations}{%
+\subsection{Recommendations}\label{recommendations}}
+
+\begin{itemize}
+\tightlist
+\item
+  One node, one \texttt{skgen} run: use OpenMP only,
+  \texttt{OMP\_NUM\_THREADS} = number of physical cores (on nodes with
+  hyper-threading, e.g. 72 hardware threads on 36 cores, use 36; see
+  \protect\hyperlink{example-timings}{Example timings}).
+\item
+  Several independent \texttt{skgen} runs (or a fitting code running
+  several pairs) on one node: divide the cores, e.g. 4 runs ×
+  \texttt{OMP\_NUM\_THREADS=8} on 32 cores.
+\item
+  Several nodes for one table: MPI ranks across nodes, OpenMP threads
+  within each node
+  (\texttt{mpirun\ -np\ \textless{}nodes\textgreater{}\ -\/-map-by\ node}
+  with \texttt{OMP\_NUM\_THREADS} = cores per node).
+\item
+  More threads than distances per batch are allowed but only help up to
+  the number of distances of a batch (\texttt{ceil(1/GridSeparation)}),
+  or of the whole grid for fixed length; extra distances computed beyond
+  convergence are discarded.
+\end{itemize}
+
+\hypertarget{example-timings}{%
+\subsection{Example timings}\label{example-timings}}
+
+\texttt{sktwocnt} wall time in seconds on an AMD Ryzen 9 3900X (12
+cores, 24 hardware threads), grid step 0.02 Bohr up to 40 Bohr, 400 ×
+200 integration points, dynamic length; tables identical for all thread
+counts:
+
+\begin{longtable}[]{@{}lllll@{}}
+\toprule
+Pair & serial & 4 thr. & 12 thr. & 24 thr.\tabularnewline
+\midrule
+\endhead
+Si-Si (density) & 219 & 59 & 28 & 30\tabularnewline
+Ge-Ge (density) & 264 & 64 & 34 & 30\tabularnewline
+Mo-S (density, hetero) & 269 & 73 & 32 & 33\tabularnewline
+Mo-Mo (density) & 461 & 110 & 53 & 57\tabularnewline
+Fe-Fe (potential) & 189 & 69 & 51 & 48\tabularnewline
+\bottomrule
+\end{longtable}
+
+"serial" is the code before OpenMP; one thread runs the same plain loop
+and takes the same time. The speed-up stops at the number of physical
+cores; hyper-threads add little.
+
+\hypertarget{testing}{%
+\subsection{Testing}\label{testing}}
+
+From the build directory:
+
+\begin{verbatim}
+OMP_NUM_THREADS=4 ctest              # OpenMP build
+ctest                                # MPI build, TEST_MPI_PROCS ranks
+\end{verbatim}

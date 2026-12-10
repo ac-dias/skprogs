@@ -13,7 +13,7 @@ already exists for MPI (`tCoresExceedBatch` + `cropData`) is driven by `nProcs *
 **Tech Stack:** Fortran 2008 + fypp, CMake ≥3.16, OpenMP (gfortran `-fopenmp` via `OpenMP::OpenMP_Fortran`),
 libXC ≥6, optional MPI/MpiFx; reStructuredText for docs.
 
-**Spec:** `docs/superpowers/specs/2026-12-10-sktwocnt-openmp-design.md`
+**Spec:** `doc/devel/superpowers/specs/2026-12-10-sktwocnt-openmp-design.md`
 
 ## Global Constraints
 
