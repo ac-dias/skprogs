@@ -76,7 +76,8 @@ Useful ``skgen`` options (``skgen -h``, ``skgen <subcommand> -h``):
 Subcommands: ``atom`` (free atom), ``denscomp`` (density compression),
 ``wavecomp`` (wave-function compression), ``twocnt`` (two-center integrals),
 ``sktable`` (complete SK-files for element pairs; ``-d`` adds a dummy
-repulsive).
+repulsive; ``-j N`` runs up to N one-center calculations at the same time,
+see `What runs in parallel`_).
 
 
 The skdef.hsd file
@@ -304,7 +305,18 @@ ranks × threads and the result is cropped back to the 1 Bohr batches, so the
 table is the same as in a serial run, at the cost of at most one extra batch of
 discarded distances. With fixed length the whole grid is one batch.
 
-``slateratom`` is serial. ``skgen`` runs its calculations one after the other.
+``slateratom`` is serial, but ``skgen sktable -j N`` runs up to N
+one-center calculations at the same time: the free atom and the density and
+wave-function compressions of every element of the call are independent of
+each other, so they run side by side before the two-center step (default
+``-j 1``: one after the other). The SK-files are the same. Example (Mo-S, both
+elements new, 12 cores): ``skgen sktable -j 6 Mo,S Mo,S`` takes 66 s instead
+of 104 s. A good value is the number of one-center calculations (3 per new
+element), at most the number of cores; then set ``OMP_NUM_THREADS`` for the
+two-center step::
+
+  export OMP_NUM_THREADS=12
+  skgen -o slateratom -t sktwocnt sktable -j 6 -d Mo,S Mo,S
 
 Build flags (CMake)
 -------------------
@@ -333,6 +345,11 @@ MPI ranks
   Prepend the launcher to the two-center binary given to ``skgen``::
 
     skgen -o slateratom -t "mpirun -np 4 sktwocnt" sktable -d C C
+
+  An MPI build started without ``mpirun`` still works (one rank), but Open MPI
+  needs about 2 s to start each time. For many short ``sktwocnt`` runs on one
+  node (e.g. a fitting code), use a build without MPI (OpenMP only) and keep
+  the MPI build for ``mpirun`` across nodes.
 
 Both combine: 4 ranks × 8 threads use 32 cores::
 

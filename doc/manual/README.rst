@@ -17,9 +17,10 @@ the ``sktools`` scripts, mainly the driver ``skgen``.
 
 `skprogs-manual.pdf <skprogs-manual.pdf>`_
   Both guides as one PDF. LaTeX sources: ``skprogs-manual.tex`` (title page,
-  preamble) with ``installation.tex`` and ``usage.tex``, converted from the
-  ``.rst`` files with pandoc and edited; when you change a guide, change the
-  ``.rst`` and the ``.tex`` and rebuild with ``latexmk -pdf skprogs-manual.tex``.
+  preamble) with ``installation.tex`` and ``usage.tex``, generated from the
+  ``.rst`` files by ``rst2tex.py`` (pandoc). After changing a guide::
+
+    python3 rst2tex.py && latexmk -pdf skprogs-manual.tex
 
 Examples of ``skdef.hsd`` files are in the ``examples/`` folder of the source
 tree.

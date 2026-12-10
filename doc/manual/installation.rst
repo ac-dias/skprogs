@@ -45,6 +45,7 @@ Typical uses::
   ./install.sh --conda-env myenv           # dependencies from an existing conda env
   ./install.sh --no-conda                  # system compilers and libraries
   ./install.sh --conda-env myenv --mpi     # also MPI (mpifort from the env)
+  ./install.sh --create-env --mpi --into-env   # env "skprogs-mpi" with skprogs inside
   ./install.sh --prefix /opt/programs/skprogs/VERSION \
                --modulefiles /usr/share/modules/modulefiles
 
@@ -59,8 +60,10 @@ Options:
 ``--prefix DIR``          install folder (default ``$HOME/opt/skprogs/<version>``)
 ``--conda-env NAME``      take compilers, libXC, LAPACK and Python from this conda env
                           (a name or a path)
-``--create-env [NAME]``   create that env first (default name ``skprogs``); with ``--mpi``
-                          it also gets ``openmpi``
+``--create-env [NAME]``   create that env first (default name ``skprogs``, or
+                          ``skprogs-mpi`` with ``--mpi``, which also gets ``openmpi``)
+``--into-env``            install into the conda env itself (prefix = the env, no
+                          modulefile): ``conda activate`` is then enough
 ``--no-conda``            ignore any active conda env; use the system tools
 ``--mpi``                 build with MPI (``-DWITH_MPI=TRUE``); the Fortran compiler
                           defaults to ``mpifort``/``mpif90``
@@ -90,12 +93,15 @@ same compiler, then::
 If the MPI module was built by another compiler version than the libXC you
 have, CMake stops with errors about module files (``*.mod``) "created by a
 different version of GNU Fortran". The simplest fix is a conda env where all
-three come from conda-forge::
+three come from conda-forge, which ``install.sh`` creates::
 
-  conda create -n skprogs-mpi -c conda-forge --override-channels \
-      python=3.11 numpy scipy cmake make pkg-config fypp gfortran gcc \
-      openmpi "libxc=6.2.2=cpu*" openblas
-  ./install.sh --conda-env skprogs-mpi --mpi
+  ./install.sh --create-env --mpi --into-env
+  conda activate skprogs-mpi
+  OMP_NUM_THREADS=4 mpirun -np 2 sktwocnt     # in a folder with sktwocnt.in
+
+An MPI build started without ``mpirun`` spends about 2 s starting Open MPI; for
+many short runs on one node keep an OpenMP-only build as well (see the
+parallelisation section of `usage.rst <usage.rst>`_).
 
 
 Option 2: CMake by hand

@@ -153,9 +153,25 @@ Feito em 2026-12-10 (branch `ci-fix`, depois merge na main):
   `latexmk -pdf skprogs-manual.tex`). A pasta `docs/` foi juntada em `doc/` (notas de design em `doc/devel/superpowers`).
 - dftb_sk_gen: `twocnt_parallel.py` trocado por OMP_NUM_THREADS por par (branch `skprogs-openmp` de lá).
 
+Feito em 2026-12-10 (noite):
+- Ambiente `skprogs-mpi` (openmpi 5, gfortran 15, libxc 6.2.2; skprogs com MPI + OpenMP dentro):
+  `./install.sh --create-env --mpi --into-env` (libmamba; nome padrão skprogs-mpi com --mpi). Testado num shell limpo:
+  2 ranks × 3 threads, Si real idêntico. Um binário MPI sem mpirun gasta ~1,7 s por chamada (OpenMPI 5 sobe o
+  prte): o dftb_sk_gen continua com o sktwocnt só OpenMP e instala também `sktwocnt-mpi` (openmpi no
+  environment.yml dele).
+- slateratom perfilado (Mo, original atual: ~4–5 s por cálculo, bem menos que os 18/90 s da versão antiga):
+  `fak` (27% no gprof) e `basis_times_basis*` (normalizações recalculadas em cada ponto). `fak` agora usa tabela
+  literal 0..170 (igual bit a bit ao laço, testado −2..175): saídas idênticas, ~8% mais rápido.
+- skgen sktable -j N: átomo livre + compressões de todos os elementos em paralelo (ThreadPool; cópia do skdefs por
+  tarefa porque os calculadores alteram a configuração (make_spinpolarized); lock no shelve, cujo backend dbm é
+  importado na 1ª abertura; makedirs exist_ok). Mo-S do zero 104 -> 66 s, SK-files idênticos. Teste
+  `GGA-PBE96/Non-Relativistic-jobs` (sem o deepcopy falha ~1 em 3). dftb_sk_gen passa -j = núcleos por par (se o
+  skgen aceitar --jobs).
+
 Em aberto:
 1. Menor: `ctest` não define OMP_NUM_THREADS sozinho (o CI define 2).
-2. Perfilar o slateratom; paralelizar o skgen (átomos/compressões); GPU depois (seção acima).
+2. slateratom: pré-calcular as normalizações de `basis_times_basis*` por função de base (hoje por ponto);
+   GPU depois (seção acima).
 3. PR para dftbplus/skprogs: quando o dono decidir (branch `upstream-sktwocnt-speedup`; o conserto do CI e o M1
    também serviriam lá).
 4. Outros compiladores (ifx, nvfortran) com OpenMP: o CI compila com ifx; nvfortran não testado.

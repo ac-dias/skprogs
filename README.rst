@@ -43,6 +43,11 @@ license (LGPL-3.0-or-later) and produces the **same tables** as upstream
   warning, rows written when r0 is already converged). MPI × OpenMP tested
   (OpenMPI, up to 4 ranks × 3 threads): identical tables.
 
+* **Faster skgen and slateratom**: ``skgen sktable -j N`` runs the
+  one-center calculations (free atoms, compressions) side by side (Mo-S from
+  scratch: 104 s -> 66 s, same SK-files); ``slateratom`` takes factorials from a
+  table instead of a loop (about 8% faster, identical output).
+
 * **Manual** in English: `doc/manual <doc/manual/README.rst>`_
   (installation, programs, ``skdef.hsd``, low-level inputs, parallelisation),
   also as PDF (``skprogs-manual.pdf``, LaTeX sources alongside).
@@ -56,6 +61,7 @@ license (LGPL-3.0-or-later) and produces the **same tables** as upstream
     ./install.sh --create-env                     # conda env "skprogs" with all dependencies (conda-forge)
     ./install.sh --conda-env myenv                # dependencies from an existing conda env
     ./install.sh --conda-env myenv --mpi          # MPI + OpenMP (--no-openmp to drop OpenMP)
+    ./install.sh --create-env --mpi --into-env    # conda env "skprogs-mpi" with skprogs inside
     ./install.sh --prefix /opt/programs/skprogs/VERSION --modulefiles /usr/share/modules/modulefiles
     module load skprogs/VERSION                   # or: source PREFIX/bin/skprogs-activate.sh
 

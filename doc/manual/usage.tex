@@ -1,4 +1,4 @@
-% generated from usage.rst with pandoc, then edited; keep both in step
+% generated from usage.rst by rst2tex.py; edit the .rst and rerun
 \chapter{Usage}\label{ch:usage}
 
 This guide explains how to run the SkProgs codes, how their inputs are
@@ -105,7 +105,9 @@ or \texttt{"mpirun\ -np\ 4\ sktwocnt"}\tabularnewline
 Subcommands: \texttt{atom} (free atom), \texttt{denscomp} (density
 compression), \texttt{wavecomp} (wave-function compression),
 \texttt{twocnt} (two-center integrals), \texttt{sktable} (complete
-SK-files for element pairs; \texttt{-d} adds a dummy repulsive).
+SK-files for element pairs; \texttt{-d} adds a dummy repulsive;
+\texttt{-j\ N} runs up to N one-center calculations at the same time,
+see \protect\hyperlink{what-runs-in-parallel}{What runs in parallel}).
 
 \hypertarget{the-skdef.hsd-file}{%
 \section{The skdef.hsd file}\label{the-skdef.hsd-file}}
@@ -381,8 +383,21 @@ the result is cropped back to the 1 Bohr batches, so the table is the
 same as in a serial run, at the cost of at most one extra batch of
 discarded distances. With fixed length the whole grid is one batch.
 
-\texttt{slateratom} is serial. \texttt{skgen} runs its calculations one
-after the other.
+\texttt{slateratom} is serial, but \texttt{skgen\ sktable\ -j\ N} runs
+up to N one-center calculations at the same time: the free atom and the
+density and wave-function compressions of every element of the call are
+independent of each other, so they run side by side before the
+two-center step (default \texttt{-j\ 1}: one after the other). The
+SK-files are the same. Example (Mo-S, both elements new, 12 cores):
+\texttt{skgen\ sktable\ -j\ 6\ Mo,S\ Mo,S} takes 66 s instead of 104 s.
+A good value is the number of one-center calculations (3 per new
+element), at most the number of cores; then set
+\texttt{OMP\_NUM\_THREADS} for the two-center step:
+
+\begin{verbatim}
+export OMP_NUM_THREADS=12
+skgen -o slateratom -t sktwocnt sktable -j 6 -d Mo,S Mo,S
+\end{verbatim}
 
 \hypertarget{build-flags-cmake}{%
 \subsection{Build flags (CMake)}\label{build-flags-cmake}}
@@ -421,6 +436,12 @@ Prepend the launcher to the two-center binary given to \texttt{skgen}:
 \begin{verbatim}
 skgen -o slateratom -t "mpirun -np 4 sktwocnt" sktable -d C C
 \end{verbatim}
+
+An MPI build started without \texttt{mpirun} still works (one rank), but
+Open MPI needs about 2 s to start each time. For many short
+\texttt{sktwocnt} runs on one node (e.g. a fitting code), use a build
+without MPI (OpenMP only) and keep the MPI build for \texttt{mpirun}
+across nodes.
 \end{description}
 
 Both combine: 4 ranks × 8 threads use 32 cores:
