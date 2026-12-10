@@ -22,7 +22,7 @@ module twocnt
       & TBeckeIntegrator_buildLU, TBeckeIntegrator_getCoords, TBeckeIntegrator_solveHelmholz
 
 #:if WITH_MPI
-  use extlibs_mpifx, only : MPI_SUM, MPI_MAX, mpifx_allreduceip
+  use extlibs_mpifx, only : MPI_SUM, MPI_MAX, MPI_MIN, mpifx_allreduceip
 #:endif
 
   use gridorbital, only : TGridorb2, gridorb2_window
@@ -264,6 +264,9 @@ contains
     !! number of OpenMP threads (1 without OpenMP)
     integer :: nThreads
 
+    !! threads per rank used for the batch size (the same on all MPI ranks)
+    integer :: nBatchThreads
+
     select case (inp%iXC)
     case(xcFunctional%LDA_PW91)
       call xc_f03_func_init(xcfunc_x, XC_LDA_X, XC_UNPOLARIZED)
@@ -365,13 +368,18 @@ contains
     nThreads = 1
     !$ nThreads = omp_get_max_threads()
     !$ write(stdOut, "(A,I0)") "OpenMP threads: ", nThreads
+    nBatchThreads = nThreads
+  #:if WITH_MPI
+    ! ranks may see different thread counts; batch sizes and buffers must agree on all of them
+    call mpifx_allreduceip(env%mpi%globalComm, nBatchThreads, MPI_MIN)
+  #:endif
 
     dist = 0.0_dp
     tDynlen = (inp%maxdist > 0.0_dp)
     ! calculate lines for 1 Bohr in one batch
     nDistPer1Bohr = ceiling(1.0_dp / inp%dr)
     ! MPI ranks times OpenMP threads share the distances of a batch
-    tCoresExceedBatch = (nDistPer1Bohr < nProcs * nThreads)
+    tCoresExceedBatch = (nDistPer1Bohr < nProcs * nBatchThreads)
 
     if (tDynlen) then
       if (tCoresExceedBatch) then
@@ -379,7 +387,7 @@ contains
         ! MPI ranks exceeds the number of distances of the default batch length of 1 Bohr. An
         ! increased batch size later requires the Hamiltonian and overlap data to be cropped to the
         ! same size one would have obtained with the default batch length of 1 Bohr.
-        nBatchline = nProcs * nThreads
+        nBatchline = nProcs * nBatchThreads
       else
         nBatchline = nDistPer1Bohr
       end if
@@ -821,8 +829,8 @@ contains
     !> twocnt input instance
     type(TTwocntInp), intent(in) :: inp
 
-    !> true, if the Hamiltonian and overlap matrix elements are converged (on exit: as a serial run
-    !! with 1 Bohr batches would have found)
+    !> true, if the Hamiltonian and overlap matrix elements are converged (on exit: also true if a
+    !! serial run with 1 Bohr batches would have converged)
     logical, intent(inout) :: tConverged
 
     !> maximum dimer distance to tabulate
@@ -852,27 +860,36 @@ contains
     !! number of 1 Bohr batches within the maximum distance
     integer :: nBatch
 
+    !! true, if a converged 1 Bohr batch was found
+    logical :: tFound
+
     nDistPer1Bohr = ceiling(1.0_dp / inp%dr)
 
-    ! number of 1 Bohr batches kept if the maximal distance is reached first
-    nBatch = ceiling(((maxdist - inp%r0) / inp%dr + 1.0_dp) / real(nDistPer1Bohr, dp) - 1.0_dp)
+    ! number of 1 Bohr batches kept if the maximal distance is reached first, counted with the same
+    ! test as the serial loop (a closed formula differs when a distance falls exactly on maxdist)
+    nBatch = 0
+    do while (.not. (inp%r0 + inp%dr * real((nBatch + 1) * nDistPer1Bohr - 1, dp) > maxdist))
+      nBatch = nBatch + 1
+    end do
 
     ! Like the serial loop, look for the first converged 1 Bohr batch up to (and including) the
     ! one that passes the maximal distance, whatever stopped the enlarged batches.
     nBatchInTot = floor(real(size(skham, dim=2), dp) / real(nDistPer1Bohr, dp))
-    tConverged = .false.
+    tFound = .false.
     do iSmallBatch = 1, min(nBatch + 1, nBatchInTot)
       iSmallBatchStart = (iSmallBatch - 1) * nDistPer1Bohr + 1
       iSmallBatchEnd = iSmallBatch * nDistPer1Bohr
       maxabs = max(maxval(abs(skham(:, iSmallBatchStart:iSmallBatchEnd))),&
           & maxval(abs(skover(:, iSmallBatchStart:iSmallBatchEnd))))
       if (maxabs < inp%epsilon) then
-        tConverged = .true.
+        tFound = .true.
         iEnd = max(iSmallBatch - 1, 1) * nDistPer1Bohr
         exit
       end if
     end do
-    if (.not. tConverged) iEnd = min(nBatch, nBatchInTot) * nDistPer1Bohr
+    if (.not. tFound) iEnd = min(nBatch, nBatchInTot) * nDistPer1Bohr
+    ! a converged last batch need not hold a whole converged 1 Bohr batch; it still converged
+    tConverged = tConverged .or. tFound
     skham = skham(:, 1:iEnd)
     skover = skover(:, 1:iEnd)
 
