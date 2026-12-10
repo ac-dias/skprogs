@@ -68,9 +68,11 @@ Follow the usual CMake build workflow:
 
     FC=gfortran cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=YOUR_SKPROGS_INSTALL_FOLDER -B _build .
 
-  An MPI enabled build is obtained by additionally setting ``-DWITH_MPI=1``
-  (default: ``-DWITH_MPI=0``). At the moment only the two-center integration
-  code ``sktwocnt`` is MPI parallelized and benefits from multiple processors.
+  OpenMP is enabled by default (``-DWITH_OMP=0`` to disable it). An MPI enabled
+  build is obtained by additionally setting ``-DWITH_MPI=1`` (default:
+  ``-DWITH_MPI=0``); both can be combined. At the moment only the two-center
+  integration code ``sktwocnt`` is parallelized and benefits from multiple
+  processors (see ``doc/usage.rst``, section *Parallelisation*).
 
   If libXC is installed in a non-standard location, you may need to specify
   either the ``CMAKE_PREFIX_PATH`` environment variable (if libXC was built with
@@ -88,7 +90,7 @@ Follow the usual CMake build workflow:
 * After successful build, you should test the code by running ::
 
     pushd _build
-    ctest -j
+    OMP_NUM_THREADS=2 ctest -j
     popd
 
 * If you want to test the MPI enabled binary with more than one MPI-process, you
@@ -190,9 +192,13 @@ follows:
 
 * Run the ``skgen`` script to create the SK-tables. For example, in order to
   generate the electronic part of the SK-tables for C, H and O with dummy (zero)
-  repulsives added, issue ::
+  repulsives added, using 8 OpenMP threads for the two-center integrals, issue ::
 
+    export OMP_NUM_THREADS=8
     skgen -o slateratom -t sktwocnt sktable -d C,H,O C,H,O
+
+  Always set ``OMP_NUM_THREADS``; if it is unset, ``sktwocnt`` uses every
+  hardware thread of the machine.
 
   For an MPI enabled binary, make sure to prepend any required information to
   the two-center binary, e.g.::
@@ -202,7 +208,9 @@ follows:
   The SK-files will be created in the current folder. See the help (e.g. ``skgen
   -h``) for additional options.
 
-Further documentation will be presented in a separate document later.
+The programs, the ``skdef.hsd`` keywords, the low-level inputs of
+``slateratom`` and ``sktwocnt`` and the parallelisation options are described in
+``doc/usage.rst``.
 
 
 License
