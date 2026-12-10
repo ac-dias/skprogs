@@ -1,0 +1,200 @@
+*********************
+SkProgs installation
+*********************
+
+This guide explains how to build and install SkProgs (``slateratom``,
+``sktwocnt`` and the ``sktools`` Python scripts such as ``skgen``) on a
+workstation or a cluster, with or without parallelisation. How to run the
+programs is described in `usage.rst <usage.rst>`_.
+
+.. contents::
+   :local:
+   :depth: 2
+
+
+Requirements
+============
+
+* A Fortran 2003 compiler (tested: gfortran; the CI also builds with Intel
+  ``ifx``) and a C compiler.
+* CMake >= 3.16 and ``make``.
+* LAPACK/BLAS (e.g. OpenBLAS or MKL).
+* libXC **6 or 7** with the Fortran 2003 interface (``libxcf03``). Fortran
+  module files only work with the compiler (and version) that built them, so
+  libXC must come from the same compiler as SkProgs: take both from the same
+  conda environment, or build libXC yourself (see `libXC from source`_).
+* Python 3 with ``numpy`` and ``scipy`` (for ``skgen`` and the other scripts).
+* ``fypp`` (Fortran preprocessor; fetched by pip/conda, see below).
+* Optional, for MPI: an MPI library with Fortran bindings built by the same
+  compiler (OpenMPI or MPICH). MpiFx is downloaded during the build if it is
+  not installed.
+* Optional: OpenMP is part of gfortran and ``ifx``; nothing to install.
+
+
+Option 1: ``install.sh`` (recommended for this fork)
+=====================================================
+
+``install.sh`` in the top folder configures, builds, tests the result and
+installs everything into one folder per version. ``skgen`` and the other
+scripts get launchers that work without ``PYTHONPATH``. On machines with
+environment modules (Environment Modules or Lmod) it also writes a modulefile.
+
+Typical uses::
+
+  ./install.sh --create-env                # new conda env "skprogs" with all dependencies (conda-forge)
+  ./install.sh --conda-env myenv           # dependencies from an existing conda env
+  ./install.sh --no-conda                  # system compilers and libraries
+  ./install.sh --conda-env myenv --mpi     # also MPI (mpifort from the env)
+  ./install.sh --prefix /opt/programs/skprogs/VERSION --modulefiles /usr/share/modules/modulefiles
+
+Then::
+
+  module load skprogs/VERSION                     # if a modulefile was written
+  source PREFIX/bin/skprogs-activate.sh           # otherwise
+
+Options:
+
+========================  ==================================================================
+``--prefix DIR``          install folder (default ``$HOME/opt/skprogs/<version>``)
+``--conda-env NAME``      take compilers, libXC, LAPACK and Python from this conda env
+                          (a name or a path)
+``--create-env [NAME]``   create that env first (default name ``skprogs``); with ``--mpi``
+                          it also gets ``openmpi``
+``--no-conda``            ignore any active conda env; use the system tools
+``--mpi``                 build with MPI (``-DWITH_MPI=TRUE``); the Fortran compiler
+                          defaults to ``mpifort``/``mpif90``
+``--no-openmp``           build without OpenMP (``-DWITH_OMP=FALSE``)
+``--modulefiles DIR``     where to write the modulefile (default ``$HOME/modulefiles``)
+``--module-name NAME``    module name (default ``skprogs``)
+``--no-module``           do not write a modulefile
+``--version STR``         version string (default: from ``git describe``)
+``--build-dir DIR``       CMake build folder (default ``_build_install``)
+``--jobs N``              parallel build jobs (default: all hardware threads)
+========================  ==================================================================
+
+``FC``, ``CC`` and ``PYTHON`` in the environment override the compilers and the
+Python interpreter that are found automatically. The installed folder holds a
+``VERSION`` file with the source commit, compiler and parallel options.
+
+Using an MPI from a module
+--------------------------
+
+The MPI compiler wrapper, libXC and SkProgs must share one compiler. If your
+cluster provides MPI as a module, load it together with a libXC built by the
+same compiler, then::
+
+  module load openmpi            # example
+  FC=mpifort ./install.sh --no-conda --mpi
+
+If the MPI module was built by another compiler version than the libXC you
+have, CMake stops with errors about module files (``*.mod``) "created by a
+different version of GNU Fortran". The simplest fix is a conda env where all
+three come from conda-forge::
+
+  conda create -n skprogs-mpi -c conda-forge --override-channels \
+      python=3.11 numpy scipy cmake make pkg-config fypp gfortran gcc \
+      openmpi "libxc=6.2.2=cpu*" openblas
+  ./install.sh --conda-env skprogs-mpi --mpi
+
+
+Option 2: CMake by hand
+=======================
+
+::
+
+  FC=gfortran cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$HOME/opt/skprogs -B _build .
+  cmake --build _build -- -j
+  cmake --install _build
+
+If libXC is in a non-standard place, point CMake to it with
+``CMAKE_PREFIX_PATH`` (libXC built with CMake) or ``PKG_CONFIG_PATH`` (built
+with autotools)::
+
+  CMAKE_PREFIX_PATH=/path/to/libxc FC=gfortran cmake [...]
+
+Build options:
+
+=====================  ===========  ================================================
+``WITH_OMP``           ``TRUE``     OpenMP threads in ``sktwocnt``
+``WITH_MPI``           ``FALSE``    MPI ranks in ``sktwocnt`` (use the MPI wrapper,
+                                    e.g. ``FC=mpifort``)
+``TEST_MPI_PROCS``     ``1``        MPI ranks used by ``ctest``
+``CMAKE_BUILD_TYPE``   ``Release``  ``Release``, ``RelWithDebInfo`` or ``Debug``
+``TOOLCHAIN``                       ``gnu``, ``intel``, ... (``sys/*.cmake``)
+=====================  ===========  ================================================
+
+Example, MPI + OpenMP::
+
+  FC=mpifort cmake -DWITH_MPI=TRUE -DWITH_OMP=TRUE -DCMAKE_BUILD_TYPE=Release -B _build .
+
+``cmake --install`` installs ``sktools`` with pip. The current ``sktools``
+uses the ``hatchling`` build backend; if pip cannot get it (offline machines),
+use ``install.sh``, which copies the package instead.
+
+Option 3: conda package (upstream release)
+==========================================
+
+The upstream release (without the changes of this fork) is on conda-forge::
+
+  conda create -n skprogs -c conda-forge skprogs skprogs-python
+
+
+Testing
+=======
+
+The regression tests must run inside the source tree (e.g. a build folder
+``_build`` or ``t_build`` in the top folder)::
+
+  cd _build
+  OMP_NUM_THREADS=2 ctest -j 4          # OpenMP build
+  ctest                                 # MPI build: TEST_MPI_PROCS ranks each
+
+The test driver imports ``sktools`` with the configured Python. If another,
+older ``sktools`` is installed in that Python (e.g. in a conda env on your
+``PATH``), the tests can fail while reading SK-files (``IndexError``): configure
+with a Python that has no ``sktools`` installed, or use
+``-DPython3_EXECUTABLE=...``.
+
+
+libXC from source
+=================
+
+::
+
+  git clone https://gitlab.com/libxc/libxc.git && cd libxc && git checkout 6.2.2
+  FC=gfortran CC=gcc cmake -DENABLE_FORTRAN=True -DCMAKE_INSTALL_PREFIX=$HOME/opt/libxc \
+      -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -B _build .
+  cmake --build _build -- -j && cmake --install _build
+
+``-DCMAKE_POLICY_VERSION_MINIMUM=3.5`` is needed with CMake 4, which rejects the
+old ``cmake_minimum_required`` of libXC 6.
+
+
+After installing
+================
+
+* Check: ``sktwocnt`` prints ``OpenMP threads: <n>`` at start (OpenMP builds).
+* Set ``OMP_NUM_THREADS`` in your job scripts (see the parallelisation section
+  of `usage.rst <usage.rst>`_). A shell profile that exports
+  ``OMP_NUM_THREADS=1`` makes ``sktwocnt`` serial.
+* dftb_sk_gen: ``dftb-sk-gen config set skprogs.bin_dir PREFIX/bin``.
+
+
+Troubleshooting
+===============
+
+``... .mod ... created by a different version of GNU Fortran``
+  libXC, MPI and SkProgs were built by different compilers. Use one conda env
+  (see `Using an MPI from a module`_) or rebuild libXC.
+
+``SkProgs requires libXC version >=6.0.0``
+  Install libXC 6 or 7 with the Fortran interface.
+
+``sktwocnt`` uses one core only
+  ``OMP_NUM_THREADS=1`` is set (look in ``~/.bashrc``), or the build has
+  ``WITH_OMP=FALSE`` (no ``OpenMP threads`` line in the output).
+
+MPI run hangs or refuses ranks
+  OpenMPI refuses more ranks than cores unless ``--oversubscribe`` is given;
+  with ranks × threads, keep the product at or below the number of physical
+  cores.

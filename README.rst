@@ -5,8 +5,11 @@ SkProgs
 Package containing a few programs that are useful in generating Slater-Koster
 files for the DFTB-method.
 
-**NOTE**: This packages comes with minimal documentation and with a currently
-rather fragile user interface. It is considered to be neither stable nor
+**Manual**: installation and usage are described in `docs/manual
+<docs/manual/README.rst>`_ (`installation <docs/manual/installation.rst>`_,
+`usage <docs/manual/usage.rst>`_).
+
+**NOTE**: This packages comes with a currently rather fragile user interface. It is considered to be neither stable nor
 robust. Make sure, you check results as careful as possible. Use at your own
 risk!
 
@@ -35,10 +38,14 @@ license (LGPL-3.0-or-later) and produces the **same tables** as upstream
   ``OMP_NUM_THREADS`` threads, e.g. Si-Si, Ge-Ge, Mo-S and Mo-Mo (0.02 bohr,
   400x200 points) about 8x faster on 12 cores. Also fixes the cropping of
   enlarged batches (more ranks or threads than distances per bohr), which could
-  give a table different from a serial run.
+  give a table different from a serial run (row count, false "maximal distance"
+  warning, rows written when r0 is already converged). MPI × OpenMP tested
+  (OpenMPI, up to 4 ranks × 3 threads): identical tables.
 
-* **Documentation**: ``doc/usage.rst`` (programs, ``skdef.hsd``, low-level
-  inputs, parallelisation).
+* **Manual** in English: `docs/manual <docs/manual/README.rst>`_
+  (installation, programs, ``skdef.hsd``, low-level inputs, parallelisation).
+
+* **CI** repaired (single conda install per job, libXC build with CMake 4).
 
 * **install.sh**: builds and installs the package and, on machines with
   environment modules (Environment Modules or Lmod), writes a modulefile for the
@@ -46,6 +53,7 @@ license (LGPL-3.0-or-later) and produces the **same tables** as upstream
 
     ./install.sh --create-env                     # conda env "skprogs" with all dependencies (conda-forge)
     ./install.sh --conda-env myenv                # dependencies from an existing conda env
+    ./install.sh --conda-env myenv --mpi          # MPI + OpenMP (--no-openmp to drop OpenMP)
     ./install.sh --prefix /opt/programs/skprogs/VERSION --modulefiles /usr/share/modules/modulefiles
     module load skprogs/VERSION                   # or: source PREFIX/bin/skprogs-activate.sh
 
@@ -70,7 +78,7 @@ Prerequisites
 
 * LAPACK/BLAS libraries (or compatible equivalents)
 
-* libXC library with f03 interface (>=6.0.0)
+* libXC library with f03 interface (6 or 7), built by the same compiler
 
 * MpiFx (>=1.5, MPI-enabled build only)
 
@@ -115,7 +123,8 @@ Follow the usual CMake build workflow:
   build is obtained by additionally setting ``-DWITH_MPI=1`` (default:
   ``-DWITH_MPI=0``); both can be combined. At the moment only the two-center
   integration code ``sktwocnt`` is parallelized and benefits from multiple
-  processors (see ``doc/usage.rst``, section *Parallelisation*).
+  processors (see `docs/manual/usage.rst <docs/manual/usage.rst>`_, section
+  *Parallelisation*).
 
   If libXC is installed in a non-standard location, you may need to specify
   either the ``CMAKE_PREFIX_PATH`` environment variable (if libXC was built with
@@ -253,7 +262,7 @@ follows:
 
 The programs, the ``skdef.hsd`` keywords, the low-level inputs of
 ``slateratom`` and ``sktwocnt`` and the parallelisation options are described in
-``doc/usage.rst``.
+`docs/manual/usage.rst <docs/manual/usage.rst>`_.
 
 
 License
@@ -268,5 +277,5 @@ version 3 of the License, or (at your option) any later version. See the files
 licensing conditions.
 
 
-.. |build status| image:: https://img.shields.io/github/actions/workflow/status/dftbplus/skprogs/build.yml
-    :target: https://github.com/dftbplus/skprogs/actions/
+.. |build status| image:: https://img.shields.io/github/actions/workflow/status/ac-dias/skprogs/build.yml?branch=main
+    :target: https://github.com/ac-dias/skprogs/actions/

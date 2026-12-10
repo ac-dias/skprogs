@@ -25,7 +25,7 @@
 #   -h, --help           this help
 #
 # Requirements: a Fortran 2003 compiler, CMake >= 3.16, LAPACK/BLAS, libXC with the Fortran 2003 interface
-# (libxcf03; version 5 or 6 — libXC 7 changed the interface used here), Python 3 with numpy and scipy.
+# (libxcf03; version 6 or 7), Python 3 with numpy and scipy.
 # With --create-env all of them come from conda-forge.
 set -euo pipefail
 

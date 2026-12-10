@@ -1,2 +1,2 @@
-The input of slateratom (and of sktwocnt) is described in doc/usage.rst,
+The input of slateratom (and of sktwocnt) is described in docs/manual/usage.rst,
 section "Low-level inputs". See also the example inputs in the test directory.

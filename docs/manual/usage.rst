@@ -3,8 +3,8 @@ SkProgs usage
 **************
 
 This guide explains how to run the SkProgs codes, how their inputs are
-structured and how to run them in parallel. Installation is described in the
-top-level ``README.rst``.
+structured and how to run them in parallel. Installation is described in
+`installation.rst <installation.rst>`_.
 
 
 Overview
