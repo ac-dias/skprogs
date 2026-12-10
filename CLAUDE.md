@@ -125,7 +125,7 @@ específico deste fork.
 ## Estado (2026-12-10): main = original atual + otimizações + OpenMP
 - A `main` do fork agora é o merge do branch `upstream-sktwocnt-speedup` (base `upstream/main` 0d5edc7):
   otimizações seriais do sktwocnt (a2baaad), OpenMP no laço de distâncias (183261b, 163fc9f, 56de197),
-  documentação `doc/usage.rst` (5fb8163). Desenho e plano em `docs/superpowers/`.
+  documentação `doc/usage.rst` (5fb8163; agora `docs/manual/usage.rst`). Desenho e plano em `docs/superpowers/`.
 - OpenMP: `WITH_OMP` (padrão TRUE), `OMP_NUM_THREADS` threads por processo; cada distância é calculada
   inteira por uma thread → tabelas idênticas para qualquer nº de threads (testado 1..24, 7 entradas reais,
   diferença 0). Com 1 thread roda o laço serial (dentro da região OpenMP o gfortran não embutia
@@ -138,13 +138,22 @@ específico deste fork.
   `sktools` antigo instalado no ambiente e falha ao ler os SK-files (IndexError). Configure com o python do
   conda base ou sem o ambiente no PATH.
 
-## Pendências (2026-12-10)
-1. dftb_sk_gen: atualizar `third_party/skprogs` para esta main, NOTICE/patch, reinstalar (`./install.sh`) e trocar o
-   wrapper `twocnt_parallel.py` por `OMP_NUM_THREADS=split` (o wrapper só divide os funcionais locais; o OpenMP
-   cobre os híbridos também).
-2. install.sh: aceitar `-DWITH_MPI` (e repassar `-DWITH_OMP`).
-3. MPI × OpenMP não testado (sem compilador MPI no ambiente); o `MPI_MIN` do nº de threads só foi pré-processado.
-4. Menores: r0 já além da convergência → serial escreve 0 linhas, bloco aumentado escreve 10 quase nulas;
-   `ctest` não define `OMP_NUM_THREADS` sozinho.
-5. Perfilar o slateratom; paralelizar o skgen (átomos/compressões); GPU depois (seção acima).
-6. PR para dftbplus/skprogs: quando o dono decidir (branch `upstream-sktwocnt-speedup` está pronto para isso).
+## Pendências (2026-12-10, revisadas à noite)
+Feito em 2026-12-10 (branch `ci-fix`, depois merge na main):
+- install.sh: `--mpi` (WITH_MPI, FC=mpifort) e `--no-openmp`; `--jobs` padrão = `nproc --all` (o `nproc` sozinho
+  respeita OMP_NUM_THREADS=1).
+- MPI × OpenMP testado: ambiente conda temporário (openmpi 5 + gfortran 15 + libxc 6.2.2; os MPI dos módulos
+  `openmpi`/`ifort` desta máquina são do gfortran 9 / Intel e não casam com a libxc do conda). 1,2,4 ranks × 1,3,8
+  threads nos casos-limite e Si real (4×3, 2×6): tabelas idênticas à serial.
+- M1 corrigido: r0 já convergido → 0 linhas também com bloco aumentado.
+- CI consertado (falhava também no original): um só `mamba install` num env novo (erro de cache do libmamba ao
+  instalar em sequência no base), libxc com `-DCMAKE_POLICY_VERSION_MINIMUM=3.5` (CMake 4), OMP_NUM_THREADS=2.
+- Manual em inglês em `docs/manual/` (installation.rst, usage.rst — movido de doc/usage.rst —, README.rst).
+- dftb_sk_gen: `twocnt_parallel.py` trocado por OMP_NUM_THREADS por par (branch `skprogs-openmp` de lá).
+
+Em aberto:
+1. Menor: `ctest` não define OMP_NUM_THREADS sozinho (o CI define 2).
+2. Perfilar o slateratom; paralelizar o skgen (átomos/compressões); GPU depois (seção acima).
+3. PR para dftbplus/skprogs: quando o dono decidir (branch `upstream-sktwocnt-speedup`; o conserto do CI e o M1
+   também serviriam lá).
+4. Outros compiladores (ifx, nvfortran) com OpenMP: o CI compila com ifx; nvfortran não testado.
