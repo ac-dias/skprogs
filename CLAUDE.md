@@ -211,7 +211,7 @@ Feito em 2026-12-11 (branch `pending-fixes`, depois merge na main):
   capítulo no rst2tex.py (havia dois `testing`). Com latexmk, refs `ch:` aparecem indefinidas por estado velho:
   compilar numa pasta limpa (2x pdflatex) para conferir.
 
-Em aberto (itens 2-3 ficam para depois, decisão do dono em 2026-12-11; GPU descartada, fora da lista):
+Em aberto: só o item 2 (PR upstream, decisão do dono, fica para depois); itens 1 e 3 feitos em 2026-12-11; GPU descartada:
 1. Feito em 2026-12-11 (e850b19, na main; dftb_sk_gen sincronizado, README e manual com os tempos novos):
    exp(-(alpha+beta)r) uma vez por par de expoentes (argumento `ex` dos núcleos `*_nrm`; nos
    `density_at_point*` e na matriz XC, tabela por par em `build_dft_exc_matrix`), normalizações uma vez por
@@ -227,8 +227,18 @@ Em aberto (itens 2-3 ficam para depois, decisão do dono em 2026-12-11; GPU desc
    12/12). Mo 2,2 -> 1,2 s, compr. 1,8 -> 1,05 s, Fe 2,95 -> 1,55 s, PBE0 2,5 -> 1,3 s, LCY 3,4 -> 2,0 s,
    CAMY 3,6 -> 2,1 s. Entradas híbridas/ZORA: mo_atom com a linha do funcional trocada (7 + "0.25", 5 + "0.3",
    9 + "0.3 0.2 0.46") e "2000 194 11 1.0" (Becke); ZORA = .true. na 1ª linha.
-   Próximo candidato: ZORA (Mo 5,0 s, sem ganho aqui): `zora_t_correction` chama `basis_times_basis`
-   ~20 milhões de vezes (normalizações e exp por ponto) e `cou_pot`/`exp_int` é refeito a cada iteração.
+   ZORA feito (2026-12-11, branch `slateratom-zora`, 02ec850): `exp_int_all` (todas as potências de uma
+   recursão) no `cou_pot`, `exp_int(r=0)` 1x por par, `zora_t_correction` c/ normalizações 1x por elemento,
+   exp por par de expoentes e potências de r por ponto (`basis_1st_times_basis_1st_times_r2_nrm`): Mo ZORA
+   5,0 -> 1,9 s, idêntico bit a bit (+ Debug -fcheck=all, ctest 12/12).
 2. PR para dftbplus/skprogs: quando o dono decidir (branch `upstream-sktwocnt-speedup`; o conserto do CI, o M1,
    o TEST_OMP_THREADS e as normalizações do slateratom também serviriam lá).
-3. Outros compiladores (ifx, nvfortran) com OpenMP: o CI compila com ifx; nvfortran não testado.
+3. Feito em 2026-12-11 (branch `nvfortran`, 60ade5b): nvfortran 24.11 (módulo `nvhpc-nompi/24.11`) tinha erro
+   interno do compilador no `!$omp parallel do ... firstprivate(beckeInt)` (também com `private` do tipo
+   derivado); agora `beckeIntThreads(nThreads)` compartilhado e indexado por `omp_get_thread_num()+1`. Tabelas:
+   gfortran idêntico à instalada (0) com 1/4/12 threads, MPI x OpenMP 2x3/1x12/4x2 idênticos, Debug ok;
+   nvfortran = gfortran até 1e-13 e idêntico a si mesmo entre 1/4/12 threads; ctest 12/12 e slateratom
+   (energias iguais) com nvfortran; tempo igual ao gfortran (Si 1,4 s c/ 12 threads). Receita: libXC 6.2.2
+   com CC=nvc FC=nvfortran (-DENABLE_FORTRAN=ON -DBUILD_TESTING=OFF), cmake com BLAS/LAPACK do NVHPC
+   (compilers/lib), build DENTRO das fontes p/ o ctest (t_build_nv: apagar depois, não está no .gitignore).
+   Não testado: nvfortran + MPI; ifx só no CI (o ifort clássico do módulo não serve p/ a libxc do conda).

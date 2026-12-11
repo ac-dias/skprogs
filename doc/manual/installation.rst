@@ -16,7 +16,8 @@ Requirements
 ============
 
 * A Fortran 2003 compiler (tested: gfortran; the CI also builds with Intel
-  ``ifx``) and a C compiler.
+  ``ifx``; NVIDIA ``nvfortran`` 24.11 also builds and passes the test suite, see
+  `NVIDIA HPC compilers`_) and a C compiler.
 * CMake >= 3.16 and ``make``.
 * LAPACK/BLAS (e.g. OpenBLAS or MKL).
 * libXC **6 or 7** with the Fortran 2003 interface (``libxcf03``). Fortran
@@ -28,7 +29,7 @@ Requirements
 * Optional, for MPI: an MPI library with Fortran bindings built by the same
   compiler (OpenMPI or MPICH). MpiFx is downloaded during the build if it is
   not installed.
-* Optional: OpenMP is part of gfortran and ``ifx``; nothing to install.
+* Optional: OpenMP is part of gfortran, ``ifx`` and ``nvfortran``; nothing to install.
 
 
 Option 1: ``install.sh`` (recommended for this fork)
@@ -184,6 +185,32 @@ libXC from source
 
 ``-DCMAKE_POLICY_VERSION_MINIMUM=3.5`` is needed with CMake 4, which rejects the
 old ``cmake_minimum_required`` of libXC 6.
+
+
+NVIDIA HPC compilers
+====================
+
+``nvfortran`` (NVHPC 24.11, tested on x86_64 with OpenMP) builds all programs,
+passes ``ctest`` and gives the same tables as gfortran up to 1e-13 (identical
+for any number of threads). It uses the ``generic`` toolchain file. libXC must
+be built by ``nvc``/``nvfortran`` as well, and the ``sktwocnt`` region over the
+distances keeps one integrator per thread because nvfortran 24.11 cannot
+compile a ``firstprivate`` derived type (internal compiler error). Example,
+with a build folder inside the sources (``ctest`` needs it) and NVHPC's BLAS::
+
+  module load nvhpc-nompi/24.11
+  git clone https://gitlab.com/libxc/libxc.git && cd libxc && git checkout 6.2.2
+  CC=nvc FC=nvfortran cmake -B _build -DENABLE_FORTRAN=ON -DBUILD_TESTING=OFF \
+      -DCMAKE_INSTALL_PREFIX=$HOME/opt/libxc-nv && cmake --build _build -j && cmake --install _build
+  cd ..
+  L=$NVHPC_ROOT/compilers/lib      # or /opt/nvidia/hpc_sdk/Linux_x86_64/24.11/compilers/lib
+  CC=nvc FC=nvfortran CMAKE_PREFIX_PATH=$HOME/opt/libxc-nv cmake -B t_build_nv \
+      -DBLAS_LIBRARY=$L/libblas.so -DLAPACK_LIBRARY=$L/liblapack.so
+  cmake --build t_build_nv -j && (cd t_build_nv && ctest)
+
+Not tested with nvfortran: MPI builds. GPU offload was evaluated and dropped:
+the tables need double precision, which consumer GPUs compute far slower than a
+multicore CPU.
 
 
 After installing

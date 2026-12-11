@@ -55,7 +55,16 @@ license (LGPL-3.0-or-later) and produces the **same tables** as upstream
   and the powers of r once per point for all basis pairs (about 1.8x more). In
   all: Mo atom 4.5 -> 1.2 s, Mo compression 3.4 -> 1.05 s, Fe atom
   5.9 -> 1.55 s (OpenBLAS); hybrids (Mo, PBE0 / LCY-PBE / CAMY-B3LYP) 1.7-1.9x
-  faster than before the last step; output bit-identical.
+  faster than before the last step. The relativistic (ZORA) calculation gets
+  the same treatment (all ``exp_int`` powers from one recursion in the Coulomb
+  potential; normalizations, exponentials and powers of r once per matrix
+  element, pair and point): Mo with ZORA 5.0 -> 1.9 s. Output bit-identical.
+
+* **nvfortran** (NVHPC 24.11) builds all programs and passes ``ctest``: the
+  OpenMP region of ``sktwocnt`` keeps one integrator per thread instead of a
+  ``firstprivate`` derived type, which nvfortran cannot compile (tables as with
+  gfortran up to 1e-13, identical for any number of threads; see the
+  installation guide).
 
 * **Manual** in English: `doc/manual <doc/manual/README.rst>`_
   (installation, programs, ``skdef.hsd``, low-level inputs, parallelisation),
