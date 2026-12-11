@@ -237,7 +237,10 @@ Em aberto: só o item 2 (PR upstream, decisão do dono, fica para depois); itens
    interno do compilador no `!$omp parallel do ... firstprivate(beckeInt)` (também com `private` do tipo
    derivado); agora `beckeIntThreads(nThreads)` compartilhado e indexado por `omp_get_thread_num()+1`. Tabelas:
    gfortran idêntico à instalada (0) com 1/4/12 threads, MPI x OpenMP 2x3/1x12/4x2 idênticos, Debug ok;
-   nvfortran = gfortran até 1e-13 e idêntico a si mesmo entre 1/4/12 threads; ctest 12/12 e slateratom
+   nvfortran = gfortran até 1e-12 (LCY; 1e-13 nos semi-locais) e idêntico a si mesmo entre 1/4/12 threads;
+   o beckeInt só é usado nos funcionais LC/CAM: testado com twocnt de LCY-BNL, CAMY-PBEh, CAMY-B3LYP
+   (copiadas do ctest, passo 0,05 -> 10 linhas): novo x instalado (firstprivate) = 0 com 1/4/12 threads e
+   MPI x OpenMP 2x3/4x2; ctest 12/12 e slateratom
    (energias iguais) com nvfortran; tempo igual ao gfortran (Si 1,4 s c/ 12 threads). Receita: libXC 6.2.2
    com CC=nvc FC=nvfortran (-DENABLE_FORTRAN=ON -DBUILD_TESTING=OFF), cmake com BLAS/LAPACK do NVHPC
    (compilers/lib), build DENTRO das fontes p/ o ctest (t_build_nv: apagar depois, não está no .gitignore).

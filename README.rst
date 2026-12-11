@@ -63,7 +63,7 @@ license (LGPL-3.0-or-later) and produces the **same tables** as upstream
 * **nvfortran** (NVHPC 24.11) builds all programs and passes ``ctest``: the
   OpenMP region of ``sktwocnt`` keeps one integrator per thread instead of a
   ``firstprivate`` derived type, which nvfortran cannot compile (tables as with
-  gfortran up to 1e-13, identical for any number of threads; see the
+  gfortran up to 1e-12, identical for any number of threads; see the
   installation guide).
 
 * **Manual** in English: `doc/manual <doc/manual/README.rst>`_

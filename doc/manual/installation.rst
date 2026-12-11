@@ -191,7 +191,7 @@ NVIDIA HPC compilers
 ====================
 
 ``nvfortran`` (NVHPC 24.11, tested on x86_64 with OpenMP) builds all programs,
-passes ``ctest`` and gives the same tables as gfortran up to 1e-13 (identical
+passes ``ctest`` and gives the same tables as gfortran up to 1e-12 (identical
 for any number of threads). It uses the ``generic`` toolchain file. libXC must
 be built by ``nvc``/``nvfortran`` as well, and the ``sktwocnt`` region over the
 distances keeps one integrator per thread because nvfortran 24.11 cannot
@@ -201,11 +201,12 @@ with a build folder inside the sources (``ctest`` needs it) and NVHPC's BLAS::
   module load nvhpc-nompi/24.11
   git clone https://gitlab.com/libxc/libxc.git && cd libxc && git checkout 6.2.2
   CC=nvc FC=nvfortran cmake -B _build -DENABLE_FORTRAN=ON -DBUILD_TESTING=OFF \
-      -DCMAKE_INSTALL_PREFIX=$HOME/opt/libxc-nv && cmake --build _build -j && cmake --install _build
+      -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_INSTALL_PREFIX=$HOME/opt/libxc-nv
+  cmake --build _build -j && cmake --install _build
   cd ..
-  L=$NVHPC_ROOT/compilers/lib      # or /opt/nvidia/hpc_sdk/Linux_x86_64/24.11/compilers/lib
+  L=$NVHPC_ROOT/compilers/lib      # set by the module (/opt/nvidia/hpc_sdk/Linux_x86_64/24.11)
   CC=nvc FC=nvfortran CMAKE_PREFIX_PATH=$HOME/opt/libxc-nv cmake -B t_build_nv \
-      -DBLAS_LIBRARY=$L/libblas.so -DLAPACK_LIBRARY=$L/liblapack.so
+      -DCMAKE_BUILD_TYPE=Release -DBLAS_LIBRARY=$L/libblas.so -DLAPACK_LIBRARY=$L/liblapack.so
   cmake --build t_build_nv -j && (cd t_build_nv && ctest)
 
 Not tested with nvfortran: MPI builds. GPU offload was evaluated and dropped:
