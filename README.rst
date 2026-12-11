@@ -150,8 +150,12 @@ Follow the usual CMake build workflow:
 * After successful build, you should test the code by running ::
 
     pushd _build
-    OMP_NUM_THREADS=2 ctest -j
+    ctest -j
     popd
+
+  Each test runs ``sktwocnt`` with ``TEST_OMP_THREADS`` OpenMP threads (default
+  2, set in ``config.cmake`` or with ``-DTEST_OMP_THREADS=N``), independent of
+  the ``OMP_NUM_THREADS`` of your shell.
 
 * If you want to test the MPI enabled binary with more than one MPI-process, you
   should set the ``TEST_MPI_PROCS`` variable in ``config.cmake`` accordingly,

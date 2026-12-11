@@ -7,6 +7,9 @@ env:
   INSTALL_DIR: _install
   # sktwocnt uses OpenMP; keep threads x MPI ranks within the runner's cores
   OMP_NUM_THREADS: 2
+  # mpich (conda-forge) talks through UCX, which on some runners tries the Azure NIC (ud_verbs/mana_0) and
+  # aborts in MPI_Init ("Address not valid"); the tests run on one node, so shared memory is all MPI needs
+  UCX_TLS: self,sm
 
 jobs:
 

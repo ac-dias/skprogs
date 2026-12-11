@@ -16,6 +16,10 @@ option(WITH_OMP "Whether SkProgs should support OpenMP-parallelism" TRUE)
 #
 set(TEST_MPI_PROCS "1" CACHE STRING "Nr. of MPI processes used for testing")
 
+# OpenMP threads per process used for testing (exported as OMP_NUM_THREADS to every test, so the
+# result does not depend on the caller's environment)
+set(TEST_OMP_THREADS "2" CACHE STRING "Nr. of OpenMP threads used for testing")
+
 # Command line used to launch the test code.
 # The escaped variables (\${VARIABLE}) will be substituted by the corresponding CMake variables.
 if(WITH_MPI)

@@ -32,4 +32,5 @@ foreach(test IN LISTS tests)
     NAME sktable_${test}
     COMMAND ${PYTHON_INTERPRETER} ${srcdir}/bin/testwithworkdir ${test} ${builddir}
     -r ${srcdir} -m ${TEST_RUNNER})
+  set_tests_properties(sktable_${test} PROPERTIES ENVIRONMENT "OMP_NUM_THREADS=${TEST_OMP_THREADS}")
 endforeach()

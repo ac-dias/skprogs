@@ -127,6 +127,8 @@ Build options:
 ``WITH_MPI``           ``FALSE``    MPI ranks in ``sktwocnt`` (use the MPI wrapper,
                                     e.g. ``FC=mpifort``)
 ``TEST_MPI_PROCS``     ``1``        MPI ranks used by ``ctest``
+``TEST_OMP_THREADS``   ``2``        OpenMP threads per process used by ``ctest``
+                                    (set as ``OMP_NUM_THREADS`` for each test)
 ``CMAKE_BUILD_TYPE``   ``Release``  ``Release``, ``RelWithDebInfo`` or ``Debug``
 ``TOOLCHAIN``                       ``gnu``, ``intel``, ... (``sys/*.cmake``)
 =====================  ===========  ================================================
@@ -154,8 +156,13 @@ The regression tests must run inside the source tree (e.g. a build folder
 ``_build`` or ``t_build`` in the top folder)::
 
   cd _build
-  OMP_NUM_THREADS=2 ctest -j 4          # OpenMP build
+  ctest -j 4                            # TEST_OMP_THREADS threads per test
   ctest                                 # MPI build: TEST_MPI_PROCS ranks each
+
+``ctest`` sets ``OMP_NUM_THREADS`` to ``TEST_OMP_THREADS`` (default 2) for
+every test, whatever your shell exports; change it with e.g.
+``cmake -B _build -DTEST_OMP_THREADS=4 .``. Keep ``ctest -j`` times
+``TEST_MPI_PROCS`` times ``TEST_OMP_THREADS`` within the number of cores.
 
 The test driver imports ``sktools`` with the configured Python. If another,
 older ``sktools`` is installed in that Python (e.g. in a conda env on your
