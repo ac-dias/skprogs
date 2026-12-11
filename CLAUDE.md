@@ -77,9 +77,8 @@ Na grade de busca o que sobra pesa mais na libXC (potencial XC por ponto) e nas 
   divide a grade em processos (`dftb_sk_gen.twocnt_parallel`).
 - Perfilar o `slateratom`.
 - Perfilar a grade de busca (150x75) para ver o peso da libXC.
-- GPU (pendência, não agora): ver seção abaixo.
 
-## Port para GPU (pendência registrada a pedido do dono, 2026-12-09)
+## Port para GPU (avaliado 2026-12-09, descartado 2026-12-11; fora das pendências)
 Por que pode valer: cada distância é independente e, dentro dela, ~10^4 pontos de quadratura fazem a mesma conta
 (interpolação radial, Y_lm, potencial XC, somas ponderadas) — paralelismo de dados típico de GPU. Por que não agora:
 depois das otimizações em CPU o sktwocnt deixou de dominar; o slateratom (solver atômico sequencial) e o DFTB+ não
@@ -133,7 +132,6 @@ específico deste fork.
      matrizes (laços sobre expoentes/primitivas), integrais da base de Slater, XC na grade radial; o SCF é sequencial.
    - skgen (Python): no dftb_sk_gen os pares e compressões já rodam em paralelo; dentro do skgen, rodar
      átomos/compressões independentes em paralelo (multiprocessing).
-   - GPU: ver "Port para GPU" (depois do OpenMP em CPU).
 
 ## Estado (2026-12-10): main = original atual + otimizações + OpenMP
 - A `main` do fork agora é o merge do branch `upstream-sktwocnt-speedup` (base `upstream/main` 0d5edc7):
@@ -213,8 +211,8 @@ Feito em 2026-12-11 (branch `pending-fixes`, depois merge na main):
   capítulo no rst2tex.py (havia dois `testing`). Com latexmk, refs `ch:` aparecem indefinidas por estado velho:
   compilar numa pasta limpa (2x pdflatex) para conferir.
 
-Em aberto (itens 2-4 ficam para depois, decisão do dono em 2026-12-11):
-1. Feito em 2026-12-11 (branch `slateratom-factor`, e850b19; falta merge na main e sync do dftb_sk_gen):
+Em aberto (itens 2-3 ficam para depois, decisão do dono em 2026-12-11; GPU descartada, fora da lista):
+1. Feito em 2026-12-11 (e850b19, na main; dftb_sk_gen sincronizado, README e manual com os tempos novos):
    exp(-(alpha+beta)r) uma vez por par de expoentes (argumento `ex` dos núcleos `*_nrm`; nos
    `density_at_point*` e na matriz XC, tabela por par em `build_dft_exc_matrix`), normalizações uma vez por
    elemento da matriz XC (`basis_times_basis_times_r2_nrm`), uma tabela `cc` por quádrupla de expoentes no
@@ -225,4 +223,3 @@ Em aberto (itens 2-4 ficam para depois, decisão do dono em 2026-12-11):
 2. PR para dftbplus/skprogs: quando o dono decidir (branch `upstream-sktwocnt-speedup`; o conserto do CI, o M1,
    o TEST_OMP_THREADS e as normalizações do slateratom também serviriam lá).
 3. Outros compiladores (ifx, nvfortran) com OpenMP: o CI compila com ifx; nvfortran não testado.
-4. Port para GPU: descartado em 2026-12-11 (seção acima).
