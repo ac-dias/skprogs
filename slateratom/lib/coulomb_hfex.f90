@@ -45,48 +45,59 @@ contains
     !> temporary storage
     real(dp) :: alpha1, alpha2
 
+    !> C_{a,b}(alpha1) and C_{a,b}(alpha2) of one exponent quadruple, for all polynomial orders
+    real(dp), allocatable :: c1(:,:), c2(:,:)
+
     !> auxiliary variables
     integer :: ii, jjj, kk, ll, mm, nn, oo, pp, qq, rr, sss, tt, uuu, vv
-    integer :: nlpq, nmrs
+    integer :: nlpq, nmrs, maxn
 
     jj(:,:,:,:,:,:) = 0.0_dp
 
-    do ii = 0, max_l
-      sss = 0
-      do jjj = 1, num_alpha(ii)
-        do kk = 1, poly_order(ii)
-          sss = sss + 1
-          tt = 0
-          do ll = 1, num_alpha(ii)
-            do mm = 1, poly_order(ii)
-              tt = tt + 1
-              do nn = 0, max_l
-                uuu = 0
-                do oo = 1, num_alpha(nn)
-                  do pp = 1, poly_order(nn)
-                    uuu = uuu + 1
-                    vv = 0
-                    do qq = 1, num_alpha(nn)
-                      do rr = 1, poly_order(nn)
-                        vv = vv + 1
+    ! largest nlpq (or nmrs) over all shells
+    maxn = maxval([(2 * poly_order(ii) + 2 * ii, ii = 0, max_l)])
+    allocate(c1(0:maxn, 0:maxn), c2(0:maxn, 0:maxn))
 
-                        alpha1 = (alpha(ii, jjj) + alpha(ii, ll)) /&
-                            &(alpha(nn, oo) + alpha(nn, qq))
-                        alpha2 = (alpha(nn, oo) + alpha(nn, qq)) /&
-                            &(alpha(ii, jjj) + alpha(ii, ll))
-                        nlpq = kk + mm + 2 * ii
+    ! the recursion of cc() depends only on the exponents (argument t): one table per exponent
+    ! quadruple serves all polynomial orders, with the same values as separate cc() calls
+    do ii = 0, max_l
+      do nn = 0, max_l
+        do jjj = 1, num_alpha(ii)
+          do ll = 1, num_alpha(ii)
+            do oo = 1, num_alpha(nn)
+              do qq = 1, num_alpha(nn)
+
+                alpha1 = (alpha(ii, jjj) + alpha(ii, ll)) /&
+                    &(alpha(nn, oo) + alpha(nn, qq))
+                alpha2 = (alpha(nn, oo) + alpha(nn, qq)) /&
+                    &(alpha(ii, jjj) + alpha(ii, ll))
+                call cc_table(2 * poly_order(ii) + 2 * ii - 1, 2 * poly_order(nn) + 2 * nn,&
+                    & alpha1, c1)
+                call cc_table(2 * poly_order(nn) + 2 * nn - 1, 2 * poly_order(ii) + 2 * ii,&
+                    & alpha2, c2)
+
+                do kk = 1, poly_order(ii)
+                  sss = (jjj - 1) * poly_order(ii) + kk
+                  do mm = 1, poly_order(ii)
+                    tt = (ll - 1) * poly_order(ii) + mm
+                    nlpq = kk + mm + 2 * ii
+                    do pp = 1, poly_order(nn)
+                      uuu = (oo - 1) * poly_order(nn) + pp
+                      do rr = 1, poly_order(nn)
+                        vv = (qq - 1) * poly_order(nn) + rr
                         nmrs = pp + rr + 2 * nn
 
                         jj(ii, sss, tt, nn, uuu, vv) =&
                             & uu(ii, sss, tt) * ss(nn, uuu, vv) *&
-                            & cc(nlpq - 1, nmrs, alpha1) +&
+                            & c1(nlpq - 1, nmrs) +&
                             & uu(nn, uuu, vv) * ss(ii, sss, tt) *&
-                            & cc(nmrs - 1, nlpq, alpha2)
+                            & c2(nmrs - 1, nlpq)
 
                       end do
                     end do
                   end do
                 end do
+
               end do
             end do
           end do
@@ -590,46 +601,26 @@ contains
   end subroutine hfex_lr
 
 
-  !> Auxiliary function,
-  !! see Rev. Mod. Phys. 32, 186 (1960) eqn. 22 and eqn. 23
-  pure function cc(alpha, beta, tt)
+  !> Fills carray(0:alpha, 0:beta) with C_{a,b}(tt), a <= alpha, b <= beta,
+  !! see Rev. Mod. Phys. 32, 186 (1960) eqn. 22 and eqn. 23. carray may be larger.
+  pure subroutine cc_table(alpha, beta, tt, carray)
 
-    !> indices of Rev. Mod. Phys. 32, 186 (1960) eqn. 22 and eqn. 23
+    !> largest indices
     integer, intent(in) :: alpha, beta
 
     !> argument of Rev. Mod. Phys. 32, 186 (1960) eqn. 22 and eqn. 23
     real(dp), intent(in) :: tt
 
-    !> result
-    real(dp) :: cc
+    !> C_{a,b}(tt)
+    real(dp), intent(inout) :: carray(0:,0:)
 
     !> prefactor of Rev. Mod. Phys. 32, 186 (1960) eqn. 23
     real(dp) :: factor
 
-    !> array that holds all C_{\alpha, \beta}(t)
-    real(dp), allocatable :: carray(:,:)
-
     !> alpha and beta indices to carry out the recursion
     integer :: aa, bb
 
-    ! early return if index smaller than zero
-
-    if (alpha < 0) then
-      cc = 0.0_dp
-      return
-    end if
-
-    if (beta < 0) then
-      cc = 0.0_dp
-      return
-    end if
-
-    allocate(carray(0:alpha, 0:beta))
-
     factor = 1.0_dp / (1.0_dp + tt)
-
-    ! Overall this is naive, the matrix could be reused to some extent ...
-    ! OTOH, the matrices are relatively small.
 
     ! first handle Kronecker delta, three cases
     carray(0, 0) = factor
@@ -647,6 +638,32 @@ contains
       end do
     end do
 
+  end subroutine cc_table
+
+
+  !> C_{alpha, beta}(tt), see Rev. Mod. Phys. 32, 186 (1960) eqn. 22 and eqn. 23
+  pure function cc(alpha, beta, tt)
+
+    !> indices of Rev. Mod. Phys. 32, 186 (1960) eqn. 22 and eqn. 23
+    integer, intent(in) :: alpha, beta
+
+    !> argument of Rev. Mod. Phys. 32, 186 (1960) eqn. 22 and eqn. 23
+    real(dp), intent(in) :: tt
+
+    !> result
+    real(dp) :: cc
+
+    !> array that holds all C_{\alpha, \beta}(t)
+    real(dp), allocatable :: carray(:,:)
+
+    ! early return if index smaller than zero
+    if (alpha < 0 .or. beta < 0) then
+      cc = 0.0_dp
+      return
+    end if
+
+    allocate(carray(0:alpha, 0:beta))
+    call cc_table(alpha, beta, tt, carray)
     cc = carray(alpha, beta)
 
   end function cc

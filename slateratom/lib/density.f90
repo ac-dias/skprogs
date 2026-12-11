@@ -12,6 +12,7 @@ module density
   public :: basis, basis_1st, basis_2nd
   public :: basis_times_basis, basis_times_basis_1st, basis_times_basis_2nd
   public :: basis_1st_times_basis_1st, basis_2nd_times_basis_2nd
+  public :: basis_norm, basis_times_basis_times_r2_nrm
   public :: basis_times_basis_times_r2, basis_times_basis_1st_times_r2,&
       & basis_times_basis_2nd_times_r2, basis_times_basis_1st_times_r,&
       & basis_1st_times_basis_1st_times_r2
@@ -46,6 +47,9 @@ contains
     !> auxiliary variables
     integer :: ii, jj, kk, ll, mm, nn, oo, start
 
+    !> exp(-(alpha_jj + alpha_mm) * rr), shared by all polynomial orders of an exponent pair
+    real(dp) :: ex
+
     !> normalization pre-factors of the basis functions of the current shell, nrm(poly, alpha)
     real(dp) :: nrm(maxval(poly_order), size(alpha, dim=2))
 
@@ -66,6 +70,7 @@ contains
           ! set global index correctly
           oo = ll - 1
           do mm = jj, num_alpha(ii)
+            ex = exp(- (alpha(ii, jj) + alpha(ii, mm)) * rr)
 
             ! catch start index for polynomials, different depending on alpha block
             start = 1
@@ -77,13 +82,13 @@ contains
               if (ll == oo) then
                 density_at_point = density_at_point + pp(ii, ll, oo)&
                     & * basis_times_basis_nrm(nrm(kk, jj), alpha(ii, jj), kk + ii,&
-                    & nrm(nn, mm), alpha(ii, mm), nn + ii, rr)
+                    & nrm(nn, mm), alpha(ii, mm), nn + ii, rr, ex)
               end if
 
               if (ll /= oo) then
                 density_at_point = density_at_point + 2.0_dp * pp(ii, ll, oo)&
                     & * basis_times_basis_nrm(nrm(kk, jj), alpha(ii, jj), kk + ii,&
-                    & nrm(nn, mm), alpha(ii, mm), nn + ii, rr)
+                    & nrm(nn, mm), alpha(ii, mm), nn + ii, rr, ex)
               end if
 
             end do
@@ -122,6 +127,9 @@ contains
     !> auxiliary variables
     integer :: ii, jj, kk, ll, mm, nn, oo, start
 
+    !> exp(-(alpha_jj + alpha_mm) * rr), shared by all polynomial orders of an exponent pair
+    real(dp) :: ex
+
     !> normalization pre-factors of the basis functions of the current shell, nrm(poly, alpha)
     real(dp) :: nrm(maxval(poly_order), size(alpha, dim=2))
 
@@ -142,6 +150,7 @@ contains
           ! set global index correctly
           oo = ll - 1
           do mm = jj, num_alpha(ii)
+            ex = exp(- (alpha(ii, jj) + alpha(ii, mm)) * rr)
 
             ! catch start index for polynomials, different depending on alpha block
             start = 1
@@ -153,17 +162,17 @@ contains
               if (ll == oo) then
                 density_at_point_1st = density_at_point_1st + pp(ii, ll, oo) * (&
                     &basis_times_basis_1st_nrm(nrm(kk, jj), alpha(ii, jj), kk + ii,&
-                    & nrm(nn, mm), alpha(ii, mm), nn + ii, rr) +&
+                    & nrm(nn, mm), alpha(ii, mm), nn + ii, rr, ex) +&
                     &basis_times_basis_1st_nrm(nrm(nn, mm), alpha(ii, mm), nn + ii,&
-                    & nrm(kk, jj), alpha(ii, jj), kk + ii, rr))
+                    & nrm(kk, jj), alpha(ii, jj), kk + ii, rr, ex))
               end if
 
               if (ll /= oo) then
                 density_at_point_1st = density_at_point_1st + 2.0_dp * pp(ii, ll, oo) * (&
                     &basis_times_basis_1st_nrm(nrm(kk, jj), alpha(ii, jj), kk + ii,&
-                    & nrm(nn, mm), alpha(ii, mm), nn + ii, rr) +&
+                    & nrm(nn, mm), alpha(ii, mm), nn + ii, rr, ex) +&
                     &basis_times_basis_1st_nrm(nrm(nn, mm), alpha(ii, mm), nn + ii,&
-                    & nrm(kk, jj), alpha(ii, jj), kk + ii, rr))
+                    & nrm(kk, jj), alpha(ii, jj), kk + ii, rr, ex))
               end if
 
             end do
@@ -202,6 +211,9 @@ contains
     !> auxiliary variables
     integer :: ii, jj, kk, ll, mm, nn, oo, start
 
+    !> exp(-(alpha_jj + alpha_mm) * rr), shared by all polynomial orders of an exponent pair
+    real(dp) :: ex
+
     !> normalization pre-factors of the basis functions of the current shell, nrm(poly, alpha)
     real(dp) :: nrm(maxval(poly_order), size(alpha, dim=2))
 
@@ -222,6 +234,7 @@ contains
           ! set global index correctly
           oo = ll - 1
           do mm = jj, num_alpha(ii)
+            ex = exp(- (alpha(ii, jj) + alpha(ii, mm)) * rr)
 
             ! catch start index for polynomials, different depending on alpha block
             start = 1
@@ -233,21 +246,21 @@ contains
               if (ll == oo) then
                 density_at_point_2nd = density_at_point_2nd + pp(ii, ll, oo) * (&
                     & basis_times_basis_2nd_nrm(nrm(kk, jj), alpha(ii, jj), kk + ii,&
-                    & nrm(nn, mm), alpha(ii, mm), nn + ii, rr)&
+                    & nrm(nn, mm), alpha(ii, mm), nn + ii, rr, ex)&
                     & + 2.0_dp * basis_1st_times_basis_1st_nrm(nrm(kk, jj), alpha(ii, jj), kk + ii,&
-                    & nrm(nn, mm), alpha(ii, mm), nn + ii, rr)&
+                    & nrm(nn, mm), alpha(ii, mm), nn + ii, rr, ex)&
                     & + basis_times_basis_2nd_nrm(nrm(nn, mm), alpha(ii, mm), nn + ii,&
-                    & nrm(kk, jj), alpha(ii, jj), kk + ii, rr))
+                    & nrm(kk, jj), alpha(ii, jj), kk + ii, rr, ex))
               end if
 
               if (ll /= oo) then
                 density_at_point_2nd = density_at_point_2nd + 2.0_dp * pp(ii, ll, oo) * (&
                     & basis_times_basis_2nd_nrm(nrm(kk, jj), alpha(ii, jj), kk + ii,&
-                    & nrm(nn, mm), alpha(ii, mm), nn + ii, rr)&
+                    & nrm(nn, mm), alpha(ii, mm), nn + ii, rr, ex)&
                     & + 2.0_dp * basis_1st_times_basis_1st_nrm(nrm(kk, jj), alpha(ii, jj), kk + ii,&
-                    & nrm(nn, mm), alpha(ii, mm), nn + ii, rr) +&
+                    & nrm(nn, mm), alpha(ii, mm), nn + ii, rr, ex) +&
                     & basis_times_basis_2nd_nrm(nrm(nn, mm), alpha(ii, mm), nn + ii,&
-                    & nrm(kk, jj), alpha(ii, jj), kk + ii, rr))
+                    & nrm(kk, jj), alpha(ii, jj), kk + ii, rr, ex))
               end if
 
             end do
@@ -544,14 +557,14 @@ contains
     nn = poly2 + ll
 
     basis_times_basis = basis_times_basis_nrm(basis_norm(alpha, mm), alpha, mm,&
-        & basis_norm(beta, nn), beta, nn, rr)
+        & basis_norm(beta, nn), beta, nn, rr, exp(- (alpha + beta) * rr))
 
   end function basis_times_basis
 
 
   !> As basis_times_basis, with the normalization pre-factors (see basis_norm) and the total powers
   !! mm = poly1 + ll, nn = poly2 + ll given, so callers can compute them once per basis function.
-  pure function basis_times_basis_nrm(normalization1, alpha, mm, normalization2, beta, nn, rr)
+  pure function basis_times_basis_nrm(normalization1, alpha, mm, normalization2, beta, nn, rr, ex)
 
     !> normalization pre-factors of the 1st and 2nd basis
     real(dp), intent(in) :: normalization1, normalization2
@@ -565,19 +578,17 @@ contains
     !> radial point in space, i.e. abcissa
     real(dp), intent(in) :: rr
 
+    !> exp(-(alpha + beta) * rr), computed once per exponent pair by the caller
+    real(dp), intent(in) :: ex
+
     !> result, see basis_times_basis
     real(dp) :: basis_times_basis_nrm
 
-    !> auxiliary variables
-    real(dp) :: ab
-
-    ab = - (alpha + beta)
-
     ! catch 0^0
     if ((rr == 0.0_dp) .and. ((mm + nn - 2) == 0)) then
-      basis_times_basis_nrm = normalization1 * normalization2 * exp(ab * rr)
+      basis_times_basis_nrm = normalization1 * normalization2 * ex
     else
-      basis_times_basis_nrm = normalization1 * normalization2 * rr**(mm + nn - 2) * exp(ab * rr)
+      basis_times_basis_nrm = normalization1 * normalization2 * rr**(mm + nn - 2) * ex
     end if
 
     if (abs(basis_times_basis_nrm) < 1.0d-20) basis_times_basis_nrm = 0.0_dp
@@ -617,14 +628,15 @@ contains
     nn = poly2 + ll
 
     basis_times_basis_1st = basis_times_basis_1st_nrm(basis_norm(alpha, mm), alpha, mm,&
-        & basis_norm(beta, nn), beta, nn, rr)
+        & basis_norm(beta, nn), beta, nn, rr, exp(- (alpha + beta) * rr))
 
   end function basis_times_basis_1st
 
 
   !> As basis_times_basis_1st, with the normalization pre-factors (see basis_norm) and the total powers
   !! mm = poly1 + ll, nn = poly2 + ll given, so callers can compute them once per basis function.
-  pure function basis_times_basis_1st_nrm(normalization1, alpha, mm, normalization2, beta, nn, rr)
+  pure function basis_times_basis_1st_nrm(normalization1, alpha, mm, normalization2, beta, nn,&
+      & rr, ex)
 
     !> normalization pre-factors of the 1st and 2nd basis
     real(dp), intent(in) :: normalization1, normalization2
@@ -638,25 +650,23 @@ contains
     !> radial point in space, i.e. abcissa
     real(dp), intent(in) :: rr
 
+    !> exp(-(alpha + beta) * rr), computed once per exponent pair by the caller
+    real(dp), intent(in) :: ex
+
     !> result, see basis_times_basis_1st
     real(dp) :: basis_times_basis_1st_nrm
-
-    !> auxiliary variables
-    real(dp) :: ab
-
-    ab = - (alpha + beta)
 
     ! WARNING: without summing negative and positive contributions independently,
     ! zora becomes completely unstable !
 
     ! catch 0^0, setting 0^0=1 and 0^1=0
     if ((rr == 0.0_dp) .and. ((mm + nn - 2) == 0)) then
-      basis_times_basis_1st_nrm = normalization1 * normalization2 * (- beta) * exp(ab * rr)
+      basis_times_basis_1st_nrm = normalization1 * normalization2 * (- beta) * ex
     elseif ((rr == 0.0_dp) .and. ((mm + nn - 3) == 0)) then
-      basis_times_basis_1st_nrm = normalization1 * normalization2 * real(nn - 1, dp) * exp(ab * rr)
+      basis_times_basis_1st_nrm = normalization1 * normalization2 * real(nn - 1, dp) * ex
     else
       basis_times_basis_1st_nrm = normalization1 * normalization2&
-          & * (real(nn - 1, dp) * rr**(mm + nn - 3) - beta * rr**(nn + mm - 2)) * exp(ab * rr)
+          & * (real(nn - 1, dp) * rr**(mm + nn - 3) - beta * rr**(nn + mm - 2)) * ex
     end if
 
     if (abs(basis_times_basis_1st_nrm) < 1.0d-20) basis_times_basis_1st_nrm = 0.0_dp
@@ -696,14 +706,15 @@ contains
     nn = poly2 + ll
 
     basis_times_basis_2nd = basis_times_basis_2nd_nrm(basis_norm(alpha, mm), alpha, mm,&
-        & basis_norm(beta, nn), beta, nn, rr)
+        & basis_norm(beta, nn), beta, nn, rr, exp(- (alpha + beta) * rr))
 
   end function basis_times_basis_2nd
 
 
   !> As basis_times_basis_2nd, with the normalization pre-factors (see basis_norm) and the total powers
   !! mm = poly1 + ll, nn = poly2 + ll given, so callers can compute them once per basis function.
-  pure function basis_times_basis_2nd_nrm(normalization1, alpha, mm, normalization2, beta, nn, rr)
+  pure function basis_times_basis_2nd_nrm(normalization1, alpha, mm, normalization2, beta, nn,&
+      & rr, ex)
 
     !> normalization pre-factors of the 1st and 2nd basis
     real(dp), intent(in) :: normalization1, normalization2
@@ -717,20 +728,21 @@ contains
     !> radial point in space, i.e. abcissa
     real(dp), intent(in) :: rr
 
+    !> exp(-(alpha + beta) * rr), computed once per exponent pair by the caller
+    real(dp), intent(in) :: ex
+
     !> result, see basis_times_basis_2nd
     real(dp) :: basis_times_basis_2nd_nrm
 
     !> auxiliary variables
-    real(dp) :: ab, positive, negative
-
-    ab = - (alpha + beta)
+    real(dp) :: positive, negative
 
     ! WARNING: without summing negative and positive contributions independently,
     ! zora becomes completely unstable !
     positive = real((nn - 1) * (nn - 2), dp) * rr**(mm + nn - 4) + beta**2 * rr**(mm + nn - 2)
     negative = real(2 * (nn - 1), dp) * beta * rr**(nn + mm - 3)
 
-    basis_times_basis_2nd_nrm = normalization1 * normalization2 * (positive - negative) * exp(ab * rr)
+    basis_times_basis_2nd_nrm = normalization1 * normalization2 * (positive - negative) * ex
 
     if (abs(basis_times_basis_2nd_nrm) < 1.0d-20) basis_times_basis_2nd_nrm = 0.0_dp
 
@@ -769,14 +781,15 @@ contains
     nn = poly2 + ll
 
     basis_1st_times_basis_1st = basis_1st_times_basis_1st_nrm(basis_norm(alpha, mm), alpha, mm,&
-        & basis_norm(beta, nn), beta, nn, rr)
+        & basis_norm(beta, nn), beta, nn, rr, exp(- (alpha + beta) * rr))
 
   end function basis_1st_times_basis_1st
 
 
   !> As basis_1st_times_basis_1st, with the normalization pre-factors (see basis_norm) and the total powers
   !! mm = poly1 + ll, nn = poly2 + ll given, so callers can compute them once per basis function.
-  pure function basis_1st_times_basis_1st_nrm(normalization1, alpha, mm, normalization2, beta, nn, rr)
+  pure function basis_1st_times_basis_1st_nrm(normalization1, alpha, mm, normalization2, beta, nn,&
+      & rr, ex)
 
     !> normalization pre-factors of the 1st and 2nd basis
     real(dp), intent(in) :: normalization1, normalization2
@@ -790,13 +803,14 @@ contains
     !> radial point in space, i.e. abcissa
     real(dp), intent(in) :: rr
 
+    !> exp(-(alpha + beta) * rr), computed once per exponent pair by the caller
+    real(dp), intent(in) :: ex
+
     !> result, see basis_1st_times_basis_1st
     real(dp) :: basis_1st_times_basis_1st_nrm
 
     !> auxiliary variables
-    real(dp) :: ab, positive, negative
-
-    ab = - (alpha + beta)
+    real(dp) :: positive, negative
 
     ! WARNING: without summing negative and positive contributions independently,
     ! zora becomes completely unstable!
@@ -818,7 +832,7 @@ contains
     end if
 
     basis_1st_times_basis_1st_nrm = normalization1 * normalization2&
-        & * (positive - negative) * exp(ab * rr)
+        & * (positive - negative) * ex
 
     if (abs(basis_1st_times_basis_1st_nrm) < 1.0d-20) basis_1st_times_basis_1st_nrm = 0.0_dp
 
@@ -908,25 +922,43 @@ contains
     !> product of two basis functions and r^2
     real(dp) :: basis_times_basis_times_r2
 
-    !> normalization pre-factors
-    real(dp) :: normalization1, normalization2
-
     !> auxiliary variables
     integer :: mm, nn
-    real(dp) :: ab
 
     mm = poly1 + ll
     nn = poly2 + ll
-    ab = - (alpha + beta)
 
-    normalization1 = (2.0_dp * alpha)**(mm) * sqrt(2.0_dp * alpha) / sqrt(fak(2 * mm))
-    normalization2 = (2.0_dp * beta)**(nn) * sqrt(2.0_dp * beta) / sqrt(fak(2 * nn))
-
-    basis_times_basis_times_r2 = normalization1 * normalization2 * rr**(mm + nn) * exp(ab * rr)
-
-    if (abs(basis_times_basis_times_r2) < 1.0d-20) basis_times_basis_times_r2 = 0.0_dp
+    basis_times_basis_times_r2 = basis_times_basis_times_r2_nrm(basis_norm(alpha, mm), mm,&
+        & basis_norm(beta, nn), nn, rr, exp(- (alpha + beta) * rr))
 
   end function basis_times_basis_times_r2
+
+
+  !> As basis_times_basis_times_r2, with the normalization pre-factors (see basis_norm), the total
+  !! powers mm = poly1 + ll, nn = poly2 + ll and exp(-(alpha + beta) * rr) given, so callers can
+  !! compute them once per basis function, exponent pair and point.
+  pure function basis_times_basis_times_r2_nrm(normalization1, mm, normalization2, nn, rr, ex)
+
+    !> normalization pre-factors of the 1st and 2nd basis
+    real(dp), intent(in) :: normalization1, normalization2
+
+    !> powers poly + l of the 1st and 2nd basis
+    integer, intent(in) :: mm, nn
+
+    !> radial point in space, i.e. abcissa
+    real(dp), intent(in) :: rr
+
+    !> exp(-(alpha + beta) * rr)
+    real(dp), intent(in) :: ex
+
+    !> product of two basis functions and r^2
+    real(dp) :: basis_times_basis_times_r2_nrm
+
+    basis_times_basis_times_r2_nrm = normalization1 * normalization2 * rr**(mm + nn) * ex
+
+    if (abs(basis_times_basis_times_r2_nrm) < 1.0d-20) basis_times_basis_times_r2_nrm = 0.0_dp
+
+  end function basis_times_basis_times_r2_nrm
 
 
   !> Evaluates product of a basis function with 1st derivative of another basis function and r^2.

@@ -7,8 +7,8 @@ module dft
   use xcfunctionals, only : xcFunctional, getExcVxc_LDA_PW91,&
       & getExcVxc_GGA_PBE96, getExcVxc_GGA_BLYP, getExcVxc_LCY_PBE96, getExcVxc_LCY_BNL,&
       & getExcVxc_HYB_B3LYP, getExcVxc_HYB_PBE0, getExcVxc_CAMY_B3LYP, getExcVxc_CAMY_PBEh
-  use density, only : basis, basis_times_basis_times_r2, density_at_point, density_at_point_1st,&
-      & density_at_point_2nd
+  use density, only : basis, basis_norm, basis_times_basis_times_r2_nrm, density_at_point,&
+      & density_at_point_1st, density_at_point_2nd
 
   implicit none
   private
@@ -300,7 +300,7 @@ contains
 
   !> Calculates a single matrix element of the exchange correlation potential.
   pure subroutine dft_exc_matrixelement(num_mesh_points, weight, abcissa, vxc, alpha1, poly1,&
-      & alpha2, poly2, ll, exc_matrixelement)
+      & alpha2, poly2, ll, ex, exc_matrixelement)
 
     !> number of numerical integration points
     integer, intent(in) :: num_mesh_points
@@ -329,19 +329,28 @@ contains
     !> angular momentum
     integer, intent(in) :: ll
 
+    !> exp(-(alpha1 + alpha2) * abcissa), shared by all polynomial orders of the exponent pair
+    real(dp), intent(in) :: ex(:)
+
     !> single matrix element of the exchange correlation potential
     real(dp), intent(out) :: exc_matrixelement(2)
 
     !> stores product of two basis functions and r^2
     real(dp) :: basis
 
+    !> normalization pre-factors of the two basis functions
+    real(dp) :: nrm1, nrm2
+
     !> auxiliary variable
     integer :: ii
 
     exc_matrixelement(:) = 0.0_dp
+    nrm1 = basis_norm(alpha1, poly1 + ll)
+    nrm2 = basis_norm(alpha2, poly2 + ll)
 
     do ii = 1, num_mesh_points
-      basis = basis_times_basis_times_r2(alpha1, poly1, alpha2, poly2, ll, abcissa(ii))
+      basis = basis_times_basis_times_r2_nrm(nrm1, poly1 + ll, nrm2, poly2 + ll, abcissa(ii),&
+          & ex(ii))
 
       exc_matrixelement(1) = exc_matrixelement(1) - weight(ii) * vxc(ii, 1) * basis
       exc_matrixelement(2) = exc_matrixelement(2) - weight(ii) * vxc(ii, 2) * basis

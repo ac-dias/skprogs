@@ -384,6 +384,9 @@ contains
     !> single matrix element of the exchange correlation potential
     real(dp) :: exc_matrixelement(2)
 
+    !> exp(-(alpha_jj + alpha_ll) * abcissa) of the current exponent pair
+    real(dp) :: ex(num_mesh_points)
+
     !> auxiliary variables
     integer :: ii, jj, kk, ll, mm, ss, tt, start
 
@@ -398,6 +401,7 @@ contains
 
           tt = ss - 1
           do ll = jj, num_alpha(ii)
+            ex(:) = exp(- (alpha(ii, jj) + alpha(ii, ll)) * abcissa(1:num_mesh_points))
 
             start = 1
             if (ll == jj) start = kk
@@ -406,7 +410,7 @@ contains
               tt = tt + 1
 
               call dft_exc_matrixelement(num_mesh_points, weight, abcissa, vxc, alpha(ii, jj), kk,&
-                  & alpha(ii, ll), mm, ii, exc_matrixelement)
+                  & alpha(ii, ll), mm, ii, ex, exc_matrixelement)
 
               k_matrix(1, ii, ss, tt) = exc_matrixelement(1)
               k_matrix(2, ii, ss, tt) = exc_matrixelement(2)
