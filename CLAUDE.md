@@ -191,6 +191,11 @@ Feito em 2026-12-11 (branch `pending-fixes`, depois merge na main):
   arquivos de Mo átomo, Mo compressão, Fe átomo); Mo 4,5 -> 3,2 s, Fe 6,3 -> 4,3 s (1,4x). Entradas de perfil:
   pastas atom0/comp.* antigas do dftb_sk_gen convertidas p/ o formato novo (scftol na 1ª linha, "1 # Compression
   ID" por l, mixer "2 0.1").
+- Atenção ao comparar o slateratom: build com MKL (o cmake acha a do conda base se o env não estiver no PATH) e
+  com OpenBLAS (o do env dftb-sk-gen, usado pelo install) diferem ~1e-6 desde a 2ª iteração do SCF. Compare
+  sempre com a mesma BLAS (-DBLAS_LIBRARY/-DLAPACK_LIBRARY=$E/lib/libblas.so). Com OpenBLAS: código antigo x
+  instalado (novo) idênticos bit a bit; Mo 4,45 -> 3,01 s, Mo compressão 3,44 -> 2,46 s, Fe 5,88 -> 4,07 s.
+  dftb_sk_gen sincronizado (d16abb9), 83 testes ok.
 - Manual: linha TOOLCHAIN da tabela (estava fundida com CMAKE_BUILD_TYPE), rótulos de seção prefixados por
   capítulo no rst2tex.py (havia dois `testing`). Com latexmk, refs `ch:` aparecem indefinidas por estado velho:
   compilar numa pasta limpa (2x pdflatex) para conferir.
