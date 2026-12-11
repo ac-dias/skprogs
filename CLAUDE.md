@@ -219,7 +219,16 @@ Em aberto (itens 2-3 ficam para depois, decisão do dono em 2026-12-11; GPU desc
    `coulomb`. Os bits não mudam (as mesmas contas, só reaproveitadas); saídas idênticas, ctest 12/12.
    OpenBLAS: Mo 3,1 -> 2,1 s, Mo compressão 2,5 -> 1,7 s, Fe 4,1 -> 2,7 s (~1,5x).
    O gprof atribui os núcleos de density.f90 ao `coulomb` (símbolo errado) e não mostra o libm: use perf
-   ou tempo total. Próximo (se valer): potências rr**k por ponto, `hfex`.
+   ou tempo total.
+   Também feito (2026-12-11, branch `slateratom-powers`): potências rr**k uma vez por ponto (`rr_powers`,
+   argumento `pw(-2:)` dos núcleos; negativas só p/ rr /= 0, pois o output.f90 chama a densidade em r = 0 e
+   o Debug usa -ffpe-trap=zero) e uma tabela `cc` por beta e quádrupla no `hfex`/`hfex_lr` (`cc()` removida).
+   Idêntico bit a bit (Mo, Mo compr., Fe, Mo PBE0/LCY/CAMY, Mo ZORA; Debug com -fcheck=all sem erro; ctest
+   12/12). Mo 2,2 -> 1,2 s, compr. 1,8 -> 1,05 s, Fe 2,95 -> 1,55 s, PBE0 2,5 -> 1,3 s, LCY 3,4 -> 2,0 s,
+   CAMY 3,6 -> 2,1 s. Entradas híbridas/ZORA: mo_atom com a linha do funcional trocada (7 + "0.25", 5 + "0.3",
+   9 + "0.3 0.2 0.46") e "2000 194 11 1.0" (Becke); ZORA = .true. na 1ª linha.
+   Próximo candidato: ZORA (Mo 5,0 s, sem ganho aqui): `zora_t_correction` chama `basis_times_basis`
+   ~20 milhões de vezes (normalizações e exp por ponto) e `cou_pot`/`exp_int` é refeito a cada iteração.
 2. PR para dftbplus/skprogs: quando o dono decidir (branch `upstream-sktwocnt-speedup`; o conserto do CI, o M1,
    o TEST_OMP_THREADS e as normalizações do slateratom também serviriam lá).
 3. Outros compiladores (ifx, nvfortran) com OpenMP: o CI compila com ifx; nvfortran não testado.

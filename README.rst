@@ -51,9 +51,11 @@ license (LGPL-3.0-or-later) and produces the **same tables** as upstream
   twice per basis pair (about 1.4x), and reuses ``exp(-(alpha+beta)r)`` for all
   polynomial orders of an exponent pair in the density and the XC matrix, with
   the XC normalizations once per matrix element and one ``cc`` table per
-  exponent quadruple in the Coulomb matrix (about 1.5x more). In all: Mo atom
-  4.5 -> 2.1 s, Mo compression 3.4 -> 1.7 s, Fe atom 5.9 -> 2.7 s (OpenBLAS);
-  output bit-identical.
+  exponent quadruple in the Coulomb and exchange matrices (about 1.5x more),
+  and the powers of r once per point for all basis pairs (about 1.8x more). In
+  all: Mo atom 4.5 -> 1.2 s, Mo compression 3.4 -> 1.05 s, Fe atom
+  5.9 -> 1.55 s (OpenBLAS); hybrids (Mo, PBE0 / LCY-PBE / CAMY-B3LYP) 1.7-1.9x
+  faster than before the last step; output bit-identical.
 
 * **Manual** in English: `doc/manual <doc/manual/README.rst>`_
   (installation, programs, ``skdef.hsd``, low-level inputs, parallelisation),
