@@ -141,7 +141,10 @@ contains
 
     !> auxiliary variables
     integer :: ii, jj, kkk, ll, mm, nn, oo, pp, qq, rr, ss, tt, uu, vv
-    integer :: nu, nlp, nlq, nmr, nms
+    integer :: nu, nlp, nlq, nmr, nms, maxn, amax, bmax
+
+    !> C_{a,b}(beta1..beta4) of one exponent quadruple, for all polynomial orders
+    real(dp), allocatable :: c1(:,:), c2(:,:), c3(:,:), c4(:,:)
 
     allocate(knu(0:max_l, problemsize, problemsize, 0:max_l, problemsize, problemsize,&
         & 0:2 * max_l + 2))
@@ -151,33 +154,43 @@ contains
 
     ! build knu according to Rev. Mod. Phys. 32, 186 (1960) eqn. 8
 
-    do ii = 0, max_l
-      ss = 0
-      do jj = 1, num_alpha(ii)
-        do kkk = 1, poly_order(ii)
-          ss = ss + 1
-          tt = 0
-          do ll = 1, num_alpha(ii)
-            do mm = 1, poly_order(ii)
-              tt = tt + 1
-              do nn = 0, max_l
-                uu = 0
-                do oo = 1, num_alpha(nn)
-                  do pp = 1, poly_order(nn)
-                    uu = uu + 1
-                    vv = 0
-                    do qq = 1, num_alpha(nn)
-                      do rr = 1, poly_order(nn)
-                        vv = vv + 1
+    ! the recursion of cc() depends only on the exponents (argument t): one table per beta and
+    ! exponent quadruple serves all polynomial orders, with the same values as separate cc() calls
+    maxn = 2 * maxval([(poly_order(ii) + ii, ii = 0, max_l)]) + 2 * max_l
+    allocate(c1(0:maxn, 0:maxn), c2(0:maxn, 0:maxn), c3(0:maxn, 0:maxn), c4(0:maxn, 0:maxn))
 
-                        alpha1 = 0.5_dp * (alpha(ii, jj) + alpha(nn, oo))
-                        alpha2 = 0.5_dp * (alpha(ii, ll) + alpha(nn, qq))
-                        alpha3 = 0.5_dp * (alpha(ii, jj) + alpha(nn, qq))
-                        alpha4 = 0.5_dp * (alpha(ii, ll) + alpha(nn, oo))
-                        beta1 = alpha1 / alpha2
-                        beta2 = alpha2 / alpha1
-                        beta3 = alpha3 / alpha4
-                        beta4 = alpha4 / alpha3
+    do ii = 0, max_l
+      do nn = 0, max_l
+        ! largest first and second index of cc() for this pair of shells
+        amax = poly_order(ii) + ii + poly_order(nn) + nn - abs(ii - nn) - 1
+        bmax = poly_order(ii) + ii + poly_order(nn) + nn + ii + nn
+        do jj = 1, num_alpha(ii)
+          do ll = 1, num_alpha(ii)
+            do oo = 1, num_alpha(nn)
+              do qq = 1, num_alpha(nn)
+
+                alpha1 = 0.5_dp * (alpha(ii, jj) + alpha(nn, oo))
+                alpha2 = 0.5_dp * (alpha(ii, ll) + alpha(nn, qq))
+                alpha3 = 0.5_dp * (alpha(ii, jj) + alpha(nn, qq))
+                alpha4 = 0.5_dp * (alpha(ii, ll) + alpha(nn, oo))
+                beta1 = alpha1 / alpha2
+                beta2 = alpha2 / alpha1
+                beta3 = alpha3 / alpha4
+                beta4 = alpha4 / alpha3
+                call cc_table(amax, bmax, beta1, c1)
+                call cc_table(amax, bmax, beta2, c2)
+                call cc_table(amax, bmax, beta3, c3)
+                call cc_table(amax, bmax, beta4, c4)
+
+                do kkk = 1, poly_order(ii)
+                  ss = (jj - 1) * poly_order(ii) + kkk
+                  do mm = 1, poly_order(ii)
+                    tt = (ll - 1) * poly_order(ii) + mm
+                    do pp = 1, poly_order(nn)
+                      uu = (oo - 1) * poly_order(nn) + pp
+                      do rr = 1, poly_order(nn)
+                        vv = (qq - 1) * poly_order(nn) + rr
+
                         nlp = kkk + ii
                         nlq = mm + ii
                         nmr = pp + nn
@@ -192,13 +205,13 @@ contains
                         do nu = abs(ii - nn), ii + nn, 2
 
                           t1 = v(alpha1, nlp + nmr - nu - 1) * v(alpha2, nlq + nms + nu)&
-                              & * cc(nlp + nmr - nu - 1, nlq + nms + nu, beta1)
+                              & * c1(nlp + nmr - nu - 1, nlq + nms + nu)
                           t2 = v(alpha2, nlq + nms - nu - 1) * v(alpha1, nlp + nmr + nu)&
-                              & * cc(nlq + nms - nu - 1, nlp + nmr + nu, beta2)
+                              & * c2(nlq + nms - nu - 1, nlp + nmr + nu)
                           t3 = v(alpha3, nlp + nms - nu - 1) * v(alpha4, nlq + nmr + nu)&
-                              & * cc(nlp + nms - nu - 1, nlq + nmr + nu, beta3)
+                              & * c3(nlp + nms - nu - 1, nlq + nmr + nu)
                           t4 = v(alpha4, nlq + nmr - nu - 1) * v(alpha3, nlp + nms + nu)&
-                              & * cc(nlq + nmr - nu - 1, nlp + nms + nu, beta4)
+                              & * c4(nlq + nmr - nu - 1, nlp + nms + nu)
 
                           knu(ii, ss, tt, nn, uu, vv, nu) = pre * (t1 + t2 + t3 + t4)
 
@@ -207,6 +220,7 @@ contains
                     end do
                   end do
                 end do
+
               end do
             end do
           end do
@@ -294,7 +308,10 @@ contains
 
     !! auxiliary variables
     integer :: ii, jj, kkk, ll, mm, nn, oo, pp, qq, rr, ss, tt, uu, vv
-    integer :: nu, nlp, nlq, nmr, nms
+    integer :: nu, nlp, nlq, nmr, nms, maxn, amax, bmax
+
+    !> C_{a,b}(beta1..beta4) of one exponent quadruple, for all polynomial orders
+    real(dp), allocatable :: c1(:,:), c2(:,:), c3(:,:), c4(:,:)
 
     !! instance of becke integrator
     type(TBeckeIntegrator) :: t_integ
@@ -489,33 +506,43 @@ contains
 
     ! build kk according to Rev. Mod. Phys. 32, 186 (1960) eqn. 8
 
-    do ii = 0, max_l
-      ss = 0
-      do jj = 1, num_alpha(ii)
-        do kkk = 1, poly_order(ii)
-          ss = ss + 1
-          tt = 0
-          do ll = 1, num_alpha(ii)
-            do mm = 1, poly_order(ii)
-              tt = tt + 1
-              do nn = 0, max_l
-                uu = 0
-                do oo = 1, num_alpha(nn)
-                  do pp = 1, poly_order(nn)
-                    uu = uu + 1
-                    vv = 0
-                    do qq = 1, num_alpha(nn)
-                      do rr = 1, poly_order(nn)
-                        vv = vv + 1
+    ! the recursion of cc() depends only on the exponents (argument t): one table per beta and
+    ! exponent quadruple serves all polynomial orders, with the same values as separate cc() calls
+    maxn = 2 * maxval([(poly_order(ii) + ii, ii = 0, max_l)]) + 2 * max_l
+    allocate(c1(0:maxn, 0:maxn), c2(0:maxn, 0:maxn), c3(0:maxn, 0:maxn), c4(0:maxn, 0:maxn))
 
-                        alpha1 = 0.5_dp * (alpha(ii, jj) + alpha(nn, oo))
-                        alpha2 = 0.5_dp * (alpha(ii, ll) + alpha(nn, qq))
-                        alpha3 = 0.5_dp * (alpha(ii, jj) + alpha(nn, qq))
-                        alpha4 = 0.5_dp * (alpha(ii, ll) + alpha(nn, oo))
-                        beta1 = alpha1 / alpha2
-                        beta2 = alpha2 / alpha1
-                        beta3 = alpha3 / alpha4
-                        beta4 = alpha4 / alpha3
+    do ii = 0, max_l
+      do nn = 0, max_l
+        ! largest first and second index of cc() for this pair of shells
+        amax = poly_order(ii) + ii + poly_order(nn) + nn - abs(ii - nn) - 1
+        bmax = poly_order(ii) + ii + poly_order(nn) + nn + ii + nn
+        do jj = 1, num_alpha(ii)
+          do ll = 1, num_alpha(ii)
+            do oo = 1, num_alpha(nn)
+              do qq = 1, num_alpha(nn)
+
+                alpha1 = 0.5_dp * (alpha(ii, jj) + alpha(nn, oo))
+                alpha2 = 0.5_dp * (alpha(ii, ll) + alpha(nn, qq))
+                alpha3 = 0.5_dp * (alpha(ii, jj) + alpha(nn, qq))
+                alpha4 = 0.5_dp * (alpha(ii, ll) + alpha(nn, oo))
+                beta1 = alpha1 / alpha2
+                beta2 = alpha2 / alpha1
+                beta3 = alpha3 / alpha4
+                beta4 = alpha4 / alpha3
+                call cc_table(amax, bmax, beta1, c1)
+                call cc_table(amax, bmax, beta2, c2)
+                call cc_table(amax, bmax, beta3, c3)
+                call cc_table(amax, bmax, beta4, c4)
+
+                do kkk = 1, poly_order(ii)
+                  ss = (jj - 1) * poly_order(ii) + kkk
+                  do mm = 1, poly_order(ii)
+                    tt = (ll - 1) * poly_order(ii) + mm
+                    do pp = 1, poly_order(nn)
+                      uu = (oo - 1) * poly_order(nn) + pp
+                      do rr = 1, poly_order(nn)
+                        vv = (qq - 1) * poly_order(nn) + rr
+
                         nlp = kkk + ii
                         nlq = mm + ii
                         nmr = pp + nn
@@ -529,14 +556,14 @@ contains
 
                         do nu = abs(ii - nn), ii + nn, 2
 
-                         t1 = v(alpha1, nlp + nmr - nu - 1) * v(alpha2, nlq + nms + nu)&
-                              & * cc(nlp + nmr - nu - 1, nlq + nms + nu, beta1)
+                          t1 = v(alpha1, nlp + nmr - nu - 1) * v(alpha2, nlq + nms + nu)&
+                              & * c1(nlp + nmr - nu - 1, nlq + nms + nu)
                           t2 = v(alpha2, nlq + nms - nu - 1) * v(alpha1, nlp + nmr + nu)&
-                              & * cc(nlq + nms - nu - 1, nlp + nmr + nu, beta2)
+                              & * c2(nlq + nms - nu - 1, nlp + nmr + nu)
                           t3 = v(alpha3, nlp + nms - nu - 1) * v(alpha4, nlq + nmr + nu)&
-                              & * cc(nlp + nms - nu - 1, nlq + nmr + nu, beta3)
+                              & * c3(nlp + nms - nu - 1, nlq + nmr + nu)
                           t4 = v(alpha4, nlq + nmr - nu - 1) * v(alpha3, nlp + nms + nu)&
-                              & * cc(nlq + nmr - nu - 1, nlp + nms + nu, beta4)
+                              & * c4(nlq + nmr - nu - 1, nlp + nms + nu)
 
                           knu(ii, ss, tt, nn, uu, vv, nu) = pre * (t1 + t2 + t3 + t4)
 
@@ -545,6 +572,7 @@ contains
                     end do
                   end do
                 end do
+
               end do
             end do
           end do
@@ -639,34 +667,6 @@ contains
     end do
 
   end subroutine cc_table
-
-
-  !> C_{alpha, beta}(tt), see Rev. Mod. Phys. 32, 186 (1960) eqn. 22 and eqn. 23
-  pure function cc(alpha, beta, tt)
-
-    !> indices of Rev. Mod. Phys. 32, 186 (1960) eqn. 22 and eqn. 23
-    integer, intent(in) :: alpha, beta
-
-    !> argument of Rev. Mod. Phys. 32, 186 (1960) eqn. 22 and eqn. 23
-    real(dp), intent(in) :: tt
-
-    !> result
-    real(dp) :: cc
-
-    !> array that holds all C_{\alpha, \beta}(t)
-    real(dp), allocatable :: carray(:,:)
-
-    ! early return if index smaller than zero
-    if (alpha < 0 .or. beta < 0) then
-      cc = 0.0_dp
-      return
-    end if
-
-    allocate(carray(0:alpha, 0:beta))
-    call cc_table(alpha, beta, tt, carray)
-    cc = carray(alpha, beta)
-
-  end function cc
 
 
   !> Auxiliary function,
