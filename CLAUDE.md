@@ -178,12 +178,27 @@ Teste do job MPI do CI (2026-12-10, fim do dia):
   openblas libopenblas cmake fypp numpy scipy python=3.12 libxc=7.0.0 mpich mpich-mpifort; build dentro das fontes
   (ex. t_build_mpich) com FC/CC do env; loop de ctest -j1.
 
-Em aberto:
-0. Terminar a reprodução local do job MPI (acima) e, se o CI voltar a falhar, ler a saída do sktwocnt que o passo
-   novo mostra.
-1. Menor: `ctest` não define OMP_NUM_THREADS sozinho (o CI define 2).
-2. slateratom: pré-calcular as normalizações de `basis_times_basis*` por função de base (hoje por ponto);
-   GPU depois (seção acima).
-3. PR para dftbplus/skprogs: quando o dono decidir (branch `upstream-sktwocnt-speedup`; o conserto do CI e o M1
-   também serviriam lá).
-4. Outros compiladores (ifx, nvfortran) com OpenMP: o CI compila com ifx; nvfortran não testado.
+Feito em 2026-12-11 (branch `pending-fixes`, depois merge na main):
+- Causa da falha do job MPI do CI (voltou em 62f77e4): o mpich do conda-forge usa UCX, que em alguns runners tenta
+  a placa Azure `mana_0` (ud_verbs) e aborta no MPI_Init ("Address not valid"); depende da máquina sorteada, daí
+  o vaivém. Conserto: `UCX_TLS: self,sm` no env do workflow (testes numa máquina só). Repetido 8x no CI:
+  8/8 verdes (como antes do conserto também; o que garante é o UCX não abrir mais o ud_verbs).
+- ctest: `TEST_OMP_THREADS` (config.cmake, padrão 2) vira `OMP_NUM_THREADS` de cada teste (propriedade
+  ENVIRONMENT em test/prog/sktable/CMakeLists.txt); não depende mais do shell.
+- slateratom: `basis_norm(alpha, m)` + núcleos `*_nrm` de `basis_times_basis`, `_1st`, `_2nd`,
+  `basis_1st_times_basis_1st`; `density_at_point*` monta a tabela `nrm(poly, alpha)` uma vez por camada
+  (antes: 2 normalizações com potência, sqrt e fak por par e por ponto). Saídas idênticas bit a bit (todos os
+  arquivos de Mo átomo, Mo compressão, Fe átomo); Mo 4,5 -> 3,2 s, Fe 6,3 -> 4,3 s (1,4x). Entradas de perfil:
+  pastas atom0/comp.* antigas do dftb_sk_gen convertidas p/ o formato novo (scftol na 1ª linha, "1 # Compression
+  ID" por l, mixer "2 0.1").
+- Manual: linha TOOLCHAIN da tabela (estava fundida com CMAKE_BUILD_TYPE), rótulos de seção prefixados por
+  capítulo no rst2tex.py (havia dois `testing`). Com latexmk, refs `ch:` aparecem indefinidas por estado velho:
+  compilar numa pasta limpa (2x pdflatex) para conferir.
+
+Em aberto (itens 2-4 ficam para depois, decisão do dono em 2026-12-11):
+1. slateratom, próximo no perfil: exp(ab*rr) e potências de r por par e por ponto (fatorar muda os bits);
+   `basis_times_basis_times_r2` em dft.f90 (~3%).
+2. PR para dftbplus/skprogs: quando o dono decidir (branch `upstream-sktwocnt-speedup`; o conserto do CI, o M1,
+   o TEST_OMP_THREADS e as normalizações do slateratom também serviriam lá).
+3. Outros compiladores (ifx, nvfortran) com OpenMP: o CI compila com ifx; nvfortran não testado.
+4. Port para GPU (seção acima).
