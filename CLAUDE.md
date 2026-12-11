@@ -96,6 +96,19 @@ Estratégias possíveis, da menos para a mais invasiva:
 5. Núcleo em CUDA/HIP chamado via ISO_C_BINDING: máximo desempenho, maior custo de manutenção.
 Antes de qualquer port: OpenMP em CPU no laço de distâncias e perfil do slateratom (passos mais baratos).
 
+**Decisão (2026-12-11): port para GPU descartado; ficamos com CPU (OpenMP/MPI).** Avaliado para as 2x RTX 3060
+desta máquina (Ryzen 9 3900X, 12 núcleos). Desvantagens:
+- FP64 obrigatório (tabelas iguais até ~1e-12), e a RTX 3060 (placa de jogo) faz FP64 a 1/64 do FP32: ~0,2 TFLOPS
+  por placa, contra ~0,7 TFLOPS FP64 de pico do 3900X. O sktwocnt com OpenMP já é ~8x em 12 núcleos: nas 3060 a
+  GPU dificilmente ganharia da CPU e poderia perder. Só GPUs de cálculo (A100/H100, FP64 a 1/2) mudariam a conta.
+- libXC na CPU: o potencial XC fica fora da GPU (ou PBE/LDA reescritos e validados contra a libXC), com cópias
+  CPU<->GPU a cada distância.
+- Ferramentas: só o NVHPC 24.11 (módulo `nvhpc/24.11`, nvfortran + CUDA 12) serve; o gfortran 9 do sistema tem
+  offload nvptx mas é antigo; o gfortran 15 do conda não tem offload. Mais um compilador e uma dependência para
+  instalar em máquinas e clusters, e um segundo caminho de código para manter e testar.
+- Ganho no ajuste inteiro (dftb_sk_gen) seria pequeno: slateratom e DFTB+ não vão para a GPU.
+Reabrir só se houver acesso a GPUs com FP64 de verdade.
+
 Registro da conversa: o histórico das decisões fica em `dftb_sk_gen/dftb.MD`; anote aqui também o que for
 específico deste fork.
 
@@ -212,4 +225,4 @@ Em aberto (itens 2-4 ficam para depois, decisão do dono em 2026-12-11):
 2. PR para dftbplus/skprogs: quando o dono decidir (branch `upstream-sktwocnt-speedup`; o conserto do CI, o M1,
    o TEST_OMP_THREADS e as normalizações do slateratom também serviriam lá).
 3. Outros compiladores (ifx, nvfortran) com OpenMP: o CI compila com ifx; nvfortran não testado.
-4. Port para GPU (seção acima).
+4. Port para GPU: descartado em 2026-12-11 (seção acima).
