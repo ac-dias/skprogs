@@ -4,7 +4,8 @@ module zora_routines
   use common_accuracy, only : dp
   use common_constants, only : cc
   use coulomb_potential, only : cou_pot
-  use density, only : basis_times_basis, basis_1st_times_basis_1st_times_r2
+  use density, only : basis_norm, rr_powers, basis_times_basis_nrm,&
+      & basis_1st_times_basis_1st_times_r2_nrm
 
   implicit none
   private
@@ -63,6 +64,15 @@ contains
     integer :: ii, jj, kk, ll, mm, nn, oo, start
     real(dp), allocatable :: kappa(:,:), kappa2(:,:), vtot(:,:)
 
+    !> normalization pre-factors of the two basis functions of a matrix element
+    real(dp) :: nrm1, nrm2
+
+    !> exp(-(alpha_jj + alpha_kk) * abcissa) of the current exponent pair
+    real(dp), allocatable :: ex(:)
+
+    !> pw(k, pp) = abcissa(pp)**k, see rr_powers
+    real(dp), allocatable :: pw(:,:)
+
     allocate(kappa(2, num_mesh_points))
     allocate(kappa2(2, num_mesh_points))
     allocate(vtot(2, num_mesh_points))
@@ -74,6 +84,12 @@ contains
 
     call kappa_to_mesh(num_mesh_points, vtot, kappa, kappa2)
 
+    allocate(ex(num_mesh_points))
+    allocate(pw(-2:2 * maxval(poly_order) + 2 * max_l, num_mesh_points))
+    do ii = 1, num_mesh_points
+      call rr_powers(abcissa(ii), ubound(pw, dim=1), pw(:, ii))
+    end do
+
     do ii = 0, max_l
       nn = 0
       do jj = 1, num_alpha(ii)
@@ -82,27 +98,31 @@ contains
 
           oo = nn - 1
           do kk = jj, num_alpha(ii)
+            ex(:) = exp(- (alpha(ii, jj) + alpha(ii, kk)) * abcissa(1:num_mesh_points))
 
             start = 1
             if (kk == jj) start = ll
 
             do mm = start, poly_order(ii)
               oo = oo + 1
+              nrm1 = basis_norm(alpha(ii, jj), ll + ii)
+              nrm2 = basis_norm(alpha(ii, kk), mm + ii)
 
               ! kinetic energy correction depends on spin via potential
 
               if (mode == 1) then
 
-                tt(1, ii, nn, oo) = kinetic_part_1(num_mesh_points, weight, abcissa,&
-                    & kappa(1, :), alpha(ii, jj), ll, alpha(ii, kk),&
-                    & mm, ii) + kinetic_part_2(num_mesh_points, weight, abcissa,&
-                    & kappa(1, :), alpha(ii, jj), ll, alpha(ii, kk),&
-                    & mm, ii) * real(ii * (ii + 1), dp)
+                tt(1, ii, nn, oo) = kinetic_part_1(num_mesh_points, weight, abcissa, kappa(1, :),&
+                    & nrm1, alpha(ii, jj), ll + ii, nrm2, alpha(ii, kk), mm + ii, ex, pw)&
+                    & + kinetic_part_2(num_mesh_points, weight, abcissa, kappa(1, :),&
+                    & nrm1, alpha(ii, jj), ll + ii, nrm2, alpha(ii, kk), mm + ii, ex, pw)&
+                    & * real(ii * (ii + 1), dp)
 
                 tt(2, ii, nn, oo) = kinetic_part_1(num_mesh_points, weight, abcissa, kappa(2, :),&
-                    & alpha(ii, jj), ll, alpha(ii, kk), mm, ii)&
+                    & nrm1, alpha(ii, jj), ll + ii, nrm2, alpha(ii, kk), mm + ii, ex, pw)&
                     & + kinetic_part_2(num_mesh_points, weight, abcissa, kappa(2, :),&
-                    & alpha(ii, jj), ll, alpha(ii, kk), mm, ii) * real(ii * (ii + 1), dp)
+                    & nrm1, alpha(ii, jj), ll + ii, nrm2, alpha(ii, kk), mm + ii, ex, pw)&
+                    & * real(ii * (ii + 1), dp)
 
               end if
 
@@ -112,14 +132,16 @@ contains
                 ! prefactor 1/2 is included as the same subroutines as for t are used
 
                 tt(1, ii, nn, oo) = kinetic_part_1(num_mesh_points, weight, abcissa, kappa2(1, :),&
-                    & alpha(ii, jj), ll, alpha(ii, kk), mm, ii)&
+                    & nrm1, alpha(ii, jj), ll + ii, nrm2, alpha(ii, kk), mm + ii, ex, pw)&
                     & + kinetic_part_2(num_mesh_points, weight, abcissa, kappa2(1, :),&
-                    & alpha(ii, jj), ll, alpha(ii, kk), mm, ii) * real(ii * (ii + 1), dp)
+                    & nrm1, alpha(ii, jj), ll + ii, nrm2, alpha(ii, kk), mm + ii, ex, pw)&
+                    & * real(ii * (ii + 1), dp)
 
                 tt(2, ii, nn, oo) = kinetic_part_1(num_mesh_points, weight, abcissa, kappa2(2, :),&
-                    & alpha(ii, jj), ll, alpha(ii, kk), mm, ii)&
+                    & nrm1, alpha(ii, jj), ll + ii, nrm2, alpha(ii, kk), mm + ii, ex, pw)&
                     & + kinetic_part_2(num_mesh_points, weight, abcissa, kappa2(2, :),&
-                    & alpha(ii, jj), ll, alpha(ii, kk), mm, ii) * real(ii * (ii + 1), dp)
+                    & nrm1, alpha(ii, jj), ll + ii, nrm2, alpha(ii, kk), mm + ii, ex, pw)&
+                    & * real(ii * (ii + 1), dp)
 
               end if
 
@@ -293,8 +315,8 @@ contains
 
   !> Calculates 0.5*\int_0^\inf r^2 kappa (d/dr R_A) (d/dr R_B) dr
   !! Pass either up or down total potential as kappa.
-  pure function kinetic_part_1(num_mesh_points, weight, abcissa, kappa, alpha1, poly1, alpha2,&
-      & poly2, ll)
+  pure function kinetic_part_1(num_mesh_points, weight, abcissa, kappa, nrm1, alpha1, mm,&
+      & nrm2, alpha2, nn, ex, pw)
 
     !> number of numerical integration points
     integer, intent(in) :: num_mesh_points
@@ -311,17 +333,22 @@ contains
     !> !> basis exponent of 1st basis derivative
     real(dp), intent(in) :: alpha1
 
-    !> highest polynomial order in 1st basis shell
-    integer, intent(in) :: poly1
+    !> normalization pre-factor (see basis_norm) and power poly + l of the 1st basis
+    real(dp), intent(in) :: nrm1
+    integer, intent(in) :: mm
 
     !> basis exponent of 2nd basis derivative
     real(dp), intent(in) :: alpha2
 
-    !> highest polynomial order in 2nd basis shell
-    integer, intent(in) :: poly2
+    !> normalization pre-factor (see basis_norm) and power poly + l of the 2nd basis
+    real(dp), intent(in) :: nrm2
+    integer, intent(in) :: nn
 
-    !> angular momentum
-    integer, intent(in) :: ll
+    !> exp(-(alpha1 + alpha2) * abcissa)
+    real(dp), intent(in) :: ex(:)
+
+    !> pw(k, pp) = abcissa(pp)**k, see rr_powers
+    real(dp), intent(in) :: pw(-2:,:)
 
     !> result
     real(dp) :: kinetic_part_1
@@ -334,7 +361,8 @@ contains
     do ii = 1, num_mesh_points
 
       kinetic_part_1 = kinetic_part_1 + weight(ii) * kappa(ii)&
-          & * basis_1st_times_basis_1st_times_r2(alpha1, poly1, alpha2, poly2, ll, abcissa(ii))
+          & * basis_1st_times_basis_1st_times_r2_nrm(nrm1, alpha1, mm, nrm2, alpha2, nn,&
+          & abcissa(ii), ex(ii), pw(:, ii))
 
     end do
 
@@ -345,8 +373,8 @@ contains
 
   !> Calculates \int_0^\inf R_B R_A kappa dr; multiply by l(l+1) in calling routine.
   !! Pass either up or down total potential as kappa.
-  pure function kinetic_part_2(num_mesh_points, weight, abcissa, kappa, alpha1, poly1, alpha2,&
-      & poly2, ll)
+  pure function kinetic_part_2(num_mesh_points, weight, abcissa, kappa, nrm1, alpha1, mm,&
+      & nrm2, alpha2, nn, ex, pw)
 
     !> number of numerical integration points
     integer, intent(in) :: num_mesh_points
@@ -363,17 +391,22 @@ contains
     !> basis exponent of 1st basis
     real(dp), intent(in) :: alpha1
 
-    !> highest polynomial order in 1st basis shell
-    integer, intent(in) :: poly1
+    !> normalization pre-factor (see basis_norm) and power poly + l of the 1st basis
+    real(dp), intent(in) :: nrm1
+    integer, intent(in) :: mm
 
     !> basis exponent of 2nd basis
     real(dp), intent(in) :: alpha2
 
-    !> highest polynomial order in 2nd basis shell
-    integer, intent(in) :: poly2
+    !> normalization pre-factor (see basis_norm) and power poly + l of the 2nd basis
+    real(dp), intent(in) :: nrm2
+    integer, intent(in) :: nn
 
-    !> angular momentum
-    integer, intent(in) :: ll
+    !> exp(-(alpha1 + alpha2) * abcissa)
+    real(dp), intent(in) :: ex(:)
+
+    !> pw(k, pp) = abcissa(pp)**k, see rr_powers
+    real(dp), intent(in) :: pw(-2:,:)
 
     !> result
     real(dp) :: kinetic_part_2
@@ -386,7 +419,8 @@ contains
     do ii = 1, num_mesh_points
 
       kinetic_part_2 = kinetic_part_2 + weight(ii) * kappa(ii)&
-          & * basis_times_basis(alpha1, poly1, alpha2, poly2, ll, abcissa(ii))
+          & * basis_times_basis_nrm(nrm1, alpha1, mm, nrm2, alpha2, nn, abcissa(ii),&
+          & ex(ii), pw(:, ii))
 
     end do
 

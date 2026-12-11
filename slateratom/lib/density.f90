@@ -12,7 +12,8 @@ module density
   public :: basis, basis_1st, basis_2nd
   public :: basis_times_basis, basis_times_basis_1st, basis_times_basis_2nd
   public :: basis_1st_times_basis_1st, basis_2nd_times_basis_2nd
-  public :: basis_norm, basis_times_basis_times_r2_nrm
+  public :: basis_norm, rr_powers, basis_times_basis_times_r2_nrm, basis_times_basis_nrm,&
+      & basis_1st_times_basis_1st_times_r2_nrm
   public :: basis_times_basis_times_r2, basis_times_basis_1st_times_r2,&
       & basis_times_basis_2nd_times_r2, basis_times_basis_1st_times_r,&
       & basis_1st_times_basis_1st_times_r2
@@ -1203,31 +1204,64 @@ contains
     !> product of 1st derivatives of basis functions and r^2
     real(dp) :: basis_1st_times_basis_1st_times_r2
 
-    !> normalization pre-factors
-    real(dp) :: normalization1, normalization2
+    !> powers of rr, see rr_powers
+    real(dp) :: pw(-2:poly1 + poly2 + 2 * ll)
 
     !> auxiliary variables
     integer :: mm, nn
-    real(dp) :: ab, positive, negative
 
     mm = poly1 + ll
     nn = poly2 + ll
-    ab = - (alpha + beta)
+    call rr_powers(rr, mm + nn, pw)
 
-    normalization1 = (2.0_dp * alpha)**(mm) * sqrt(2.0_dp * alpha) / sqrt(fak(2 * mm))
-    normalization2 = (2.0_dp * beta)**(nn) * sqrt(2.0_dp * beta) / sqrt(fak(2 * nn))
+    basis_1st_times_basis_1st_times_r2 = basis_1st_times_basis_1st_times_r2_nrm(&
+        & basis_norm(alpha, mm), alpha, mm, basis_norm(beta, nn), beta, nn, rr,&
+        & exp(- (alpha + beta) * rr), pw)
+
+  end function basis_1st_times_basis_1st_times_r2
+
+
+  !> As basis_1st_times_basis_1st_times_r2, with the normalization pre-factors (see basis_norm), the
+  !! total powers mm = poly1 + ll, nn = poly2 + ll, exp(-(alpha + beta) * rr) and the powers of rr
+  !! (see rr_powers) given, so callers can compute them once per basis function, pair and point.
+  pure function basis_1st_times_basis_1st_times_r2_nrm(normalization1, alpha, mm, normalization2,&
+      & beta, nn, rr, ex, pw)
+
+    !> normalization pre-factors of the 1st and 2nd basis
+    real(dp), intent(in) :: normalization1, normalization2
+
+    !> basis exponents of the 1st and 2nd basis
+    real(dp), intent(in) :: alpha, beta
+
+    !> powers poly + l of the 1st and 2nd basis
+    integer, intent(in) :: mm, nn
+
+    !> radial point in space, i.e. abcissa
+    real(dp), intent(in) :: rr
+
+    !> exp(-(alpha + beta) * rr)
+    real(dp), intent(in) :: ex
+
+    !> pw(k) = rr**k, see rr_powers
+    real(dp), intent(in) :: pw(-2:)
+
+    !> result, see basis_1st_times_basis_1st_times_r2
+    real(dp) :: basis_1st_times_basis_1st_times_r2_nrm
+
+    !> auxiliary variables
+    real(dp) :: positive, negative
 
     ! WARNING: without summing negative and positive contributions independently,
     ! zora becomes completely unstable !
-    positive = real((mm - 1) * (nn - 1), dp) * rr**(mm + nn - 2) + alpha * beta * rr**(mm + nn)
-    negative = (alpha * real(nn - 1, dp) + beta * real(mm - 1, dp)) * rr**(mm + nn - 1)
+    positive = real((mm - 1) * (nn - 1), dp) * pw(mm + nn - 2) + alpha * beta * pw(mm + nn)
+    negative = (alpha * real(nn - 1, dp) + beta * real(mm - 1, dp)) * pw(mm + nn - 1)
 
-    basis_1st_times_basis_1st_times_r2 = normalization1 * normalization2&
-        & * (positive - negative) * exp(ab * rr)
+    basis_1st_times_basis_1st_times_r2_nrm = normalization1 * normalization2&
+        & * (positive - negative) * ex
 
-    if (abs(basis_1st_times_basis_1st_times_r2) < 1.0d-20)&
-        & basis_1st_times_basis_1st_times_r2 = 0.0_dp
+    if (abs(basis_1st_times_basis_1st_times_r2_nrm) < 1.0d-20)&
+        & basis_1st_times_basis_1st_times_r2_nrm = 0.0_dp
 
-  end function basis_1st_times_basis_1st_times_r2
+  end function basis_1st_times_basis_1st_times_r2_nrm
 
 end module density

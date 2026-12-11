@@ -3,7 +3,7 @@
 module coulomb_potential
 
   use common_accuracy, only : dp
-  use integration, only : exp_int
+  use integration, only : exp_int, exp_int_all
   use core_overlap, only : v
 
   implicit none
@@ -58,6 +58,12 @@ contains
     real(dp) :: alpha1
     real(dp), allocatable :: help1(:,:,:,:), help2(:,:,:,:)
 
+    !> exp_int(alpha1, power, abcissa(pp)) for all powers and points, and at r = 0
+    real(dp), allocatable :: ei(:,:), ei0(:)
+
+    !> largest power of exp_int
+    integer :: pmax
+
     allocate(help1(num_mesh_points, 0:max_l, problemsize, problemsize))
     allocate(help2(num_mesh_points, 0:max_l, problemsize, problemsize))
 
@@ -65,28 +71,35 @@ contains
     help2(:,:,:,:) = 0.0_dp
     cpot(:) = 0.0_dp
 
-    ! get integrals for pairs of basis functions
+    ! get integrals for pairs of basis functions; exp_int depends only on the exponent pair and the
+    ! power, so all powers are taken from one recursion per exponent pair and point (same values)
+    pmax = 2 * maxval(poly_order) + 2 * max_l
+    allocate(ei(0:pmax, num_mesh_points), ei0(0:pmax))
+
     do ii = 0, max_l
-      ll = 0
       do jj = 1, num_alpha(ii)
-        do kk = 1, poly_order(ii)
-          ll = ll + 1
-          oo = 0
-          nlp = kk + ii
-          do mm = 1, num_alpha(ii)
+        do mm = 1, num_alpha(ii)
 
-            ! exp_int has no notion of implicit "-" of alpha
-            alpha1 = -(alpha(ii, jj) + alpha(ii, mm))
+          ! exp_int has no notion of implicit "-" of alpha
+          alpha1 = -(alpha(ii, jj) + alpha(ii, mm))
+          do pp = 0, 2 * (poly_order(ii) + ii)
+            ei0(pp) = exp_int(alpha1, pp, 0.0_dp)
+          end do
+          do pp = 1, num_mesh_points
+            call exp_int_all(alpha1, 2 * (poly_order(ii) + ii), abcissa(pp), ei(:, pp))
+          end do
 
+          do kk = 1, poly_order(ii)
+            ll = (jj - 1) * poly_order(ii) + kk
+            nlp = kk + ii
             do nn = 1, poly_order(ii)
-              oo = oo + 1
+              oo = (mm - 1) * poly_order(ii) + nn
               nlq = nn + ii
 
               ! integrals as indicated in comment, no normalization
               do pp = 1, num_mesh_points
-                help1(pp, ii, ll, oo) = (exp_int(alpha1, nlp + nlq, abcissa(pp))&
-                    & - exp_int(alpha1, nlp + nlq, 0.0_dp)) / abcissa(pp)
-                help2(pp, ii, ll, oo) = - exp_int(alpha1, nlp + nlq - 1, abcissa(pp))
+                help1(pp, ii, ll, oo) = (ei(nlp + nlq, pp) - ei0(nlp + nlq)) / abcissa(pp)
+                help2(pp, ii, ll, oo) = - ei(nlp + nlq - 1, pp)
               end do
 
               ! add normalization of basis functions
@@ -98,6 +111,7 @@ contains
 
             end do
           end do
+
         end do
       end do
     end do

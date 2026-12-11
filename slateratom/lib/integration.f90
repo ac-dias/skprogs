@@ -11,7 +11,7 @@ module integration
   public :: gauss_chebyshev_becke_mesh
   public :: get_abcissas, get_abcissas_z_1st, get_abcissas_z_2nd
   public :: reverse_abcissas, reverse_abcissas_1st, reverse_abcissas_2nd
-  public :: exp_int
+  public :: exp_int, exp_int_all
 
 
 contains
@@ -316,5 +316,57 @@ contains
     end do
 
   end function exp_int
+
+
+  !> exp_int(alpha, pp, rr) for pp = 0, ..., pmax at once: the recursion of exp_int passes through
+  !! all lower powers, so this gives the same values with one pass (and one exp) instead of pmax + 1.
+  subroutine exp_int_all(alpha, pmax, rr, ei)
+
+    !> exponent (negative)
+    real(dp), intent(in) :: alpha
+
+    !> largest power
+    integer, intent(in) :: pmax
+
+    !> upper integration limit
+    real(dp), intent(in) :: rr
+
+    !> ei(pp) = exp_int(alpha, pp, rr)
+    real(dp), intent(out) :: ei(0:)
+
+    !> exp(alpha * rr)
+    real(dp) :: ex
+
+    !> auxiliary variable
+    integer :: ii
+
+    ! catch alpha>0
+    if (alpha > 0.0_dp) then
+      write(*,*) 'POSITIVE ALPHAS NOT IMPLEMENTED !'
+      stop
+    end if
+
+    ! r=0 has a closed form for each power
+    if (rr == 0.0_dp) then
+      do ii = 0, pmax
+        ei(ii) = exp_int(alpha, ii, rr)
+      end do
+      return
+    end if
+
+    ! catch r=infty and alpha<0 (should always be !)
+    if (abs(alpha * rr) > 75.0_dp) then
+      ei(0:pmax) = 0.0_dp
+      return
+    end if
+
+    ex = exp(alpha * rr)
+    ei(0) = 1.0_dp / alpha * ex
+
+    do ii = 1, pmax
+      ei(ii) = 1.0_dp / alpha * rr**ii * ex - real(ii, dp) / alpha * ei(ii - 1)
+    end do
+
+  end subroutine exp_int_all
 
 end module integration
