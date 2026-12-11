@@ -383,12 +383,14 @@ the result is cropped back to the 1 Bohr batches, so the table is the
 same as in a serial run, at the cost of at most one extra batch of
 discarded distances. With fixed length the whole grid is one batch.
 
-\texttt{slateratom} is serial, but \texttt{skgen\ sktable\ -j\ N} runs
-up to N one-center calculations at the same time: the free atom and the
-density and wave-function compressions of every element of the call are
-independent of each other, so they run side by side before the
-two-center step (default \texttt{-j\ 1}: one after the other). The
-SK-files are the same. Example (Mo-S, both elements new, 12 cores):
+\texttt{slateratom} is serial (a free atom or compression takes a few
+seconds, e.g. Mo atom 2.1 s, Fe atom 2.7 s), but
+\texttt{skgen\ sktable\ -j\ N} runs up to N one-center calculations at
+the same time: the free atom and the density and wave-function
+compressions of every element of the call are independent of each other,
+so they run side by side before the two-center step (default
+\texttt{-j\ 1}: one after the other). The SK-files are the same. Example
+(Mo-S, both elements new, 12 cores):
 \texttt{skgen\ sktable\ -j\ 6\ Mo,S\ Mo,S} takes 66 s instead of 104 s.
 A good value is the number of one-center calculations (3 per new
 element), at most the number of cores; then set

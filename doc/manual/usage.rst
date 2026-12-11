@@ -305,7 +305,8 @@ ranks × threads and the result is cropped back to the 1 Bohr batches, so the
 table is the same as in a serial run, at the cost of at most one extra batch of
 discarded distances. With fixed length the whole grid is one batch.
 
-``slateratom`` is serial, but ``skgen sktable -j N`` runs up to N
+``slateratom`` is serial (a free atom or compression takes a few seconds, e.g.
+Mo atom 2.1 s, Fe atom 2.7 s), but ``skgen sktable -j N`` runs up to N
 one-center calculations at the same time: the free atom and the density and
 wave-function compressions of every element of the call are independent of
 each other, so they run side by side before the two-center step (default

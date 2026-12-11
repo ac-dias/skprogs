@@ -46,10 +46,14 @@ license (LGPL-3.0-or-later) and produces the **same tables** as upstream
 * **Faster skgen and slateratom**: ``skgen sktable -j N`` runs the
   one-center calculations (free atoms, compressions) side by side (Mo-S from
   scratch: 104 s -> 66 s, same SK-files); ``slateratom`` takes factorials from a
-  table instead of a loop (about 8% faster) and computes the normalization of
-  each basis function once per shell in the density and its derivatives instead
-  of twice per basis pair (about 1.4x more: Mo atom 4.5 -> 3.2 s, Fe atom
-  6.3 -> 4.3 s); output bit-identical.
+  table instead of a loop (about 8% faster), computes the normalization of each
+  basis function once per shell in the density and its derivatives instead of
+  twice per basis pair (about 1.4x), and reuses ``exp(-(alpha+beta)r)`` for all
+  polynomial orders of an exponent pair in the density and the XC matrix, with
+  the XC normalizations once per matrix element and one ``cc`` table per
+  exponent quadruple in the Coulomb matrix (about 1.5x more). In all: Mo atom
+  4.5 -> 2.1 s, Mo compression 3.4 -> 1.7 s, Fe atom 5.9 -> 2.7 s (OpenBLAS);
+  output bit-identical.
 
 * **Manual** in English: `doc/manual <doc/manual/README.rst>`_
   (installation, programs, ``skdef.hsd``, low-level inputs, parallelisation),
