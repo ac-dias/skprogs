@@ -27,7 +27,7 @@ module twocnt
 
   use gridorbital, only : TGridorb2, gridorb2_window
   use xcfunctionals, only : xcFunctional
-  !$ use omp_lib, only : omp_get_max_threads
+  !$ use omp_lib, only : omp_get_max_threads, omp_get_thread_num
 
   use, intrinsic :: iso_c_binding, only : c_size_t
 
@@ -243,6 +243,10 @@ contains
     !! Becke integrator instances
     type(TBeckeIntegrator) :: beckeInt
 
+    !! copy of beckeInt for each OpenMP thread, and the index of the current thread
+    type(TBeckeIntegrator), allocatable :: beckeIntThreads(:)
+    integer :: iThread
+
     !! grid characteristics
     type(TBeckeGridParams) :: beckeGridParams
 
@@ -408,13 +412,13 @@ contains
       write(stdOut, "(A,I0,A,F6.3,A,F6.3)") "Calculating ", nBatchline, " lines: r0 = ",&
           & inp%r0 + inp%dr * real(nBatch * nBatchline, dp), " dr = ", inp%dr
       denserr(:) = 0.0_dp
-    #:def DISTANCE_LOOP()
+    #:def DISTANCE_LOOP(integ)
       do ir = iParallelStart, iParallelEnd
         dist = inp%r0 + inp%dr * real(nBatch * nBatchline + ir - 1, dp)
         write(*, "(A,F6.2,A,1I0)") 'Calculating dimer distance: ', dist, ' Bohr, on rank ', rank
         call gengrid2_2(quads, coordtrans_becke_12, partition_becke_homo, beckepars, dist, grid1,&
             & grid2, dots, weights)
-        call getskintegrals(beckeInt, radialHFQuadrature, nRad, nAng, atom1, atom2, grid1, grid2,&
+        call getskintegrals(${integ}$, radialHFQuadrature, nRad, nAng, atom1, atom2, grid1, grid2,&
             & rr3(:, 1), dots, weights, inp%tDensitySuperpos, inp%ll_max, inp%iXC, inp%camAlpha,&
             & inp%camBeta, inp%tGlobalHybrid, inp%tLC, inp%tCam, imap, xcfunc_xc, xcfunc_x,&
             & xcfunc_xsr, xcfunc_c, skhambuffer(:, ir), skoverbuffer(:, ir), denserr(ir))
@@ -423,12 +427,21 @@ contains
       ! Single thread: plain loop. Inside an OpenMP region gfortran no longer inlines getskintegrals,
       ! which costs up to ~20% (potential superposition) when only one thread runs.
       if (nThreads > 1) then
-        !$omp parallel do schedule(dynamic) default(shared)&
-        !$omp& private(ir, dist, grid1, grid2, dots, weights) firstprivate(beckeInt)
-        $:DISTANCE_LOOP()
-        !$omp end parallel do
+        ! each thread works on its own copy of beckeInt, as firstprivate(beckeInt) would do (nvfortran
+        ! 24.11 stops with an internal compiler error on a private or firstprivate beckeInt)
+        allocate(beckeIntThreads(nThreads))
+        iThread = 1
+        !$omp parallel num_threads(nThreads) default(shared)&
+        !$omp& private(ir, dist, grid1, grid2, dots, weights, iThread)
+        !$ iThread = omp_get_thread_num() + 1
+        beckeIntThreads(iThread) = beckeInt
+        !$omp do schedule(dynamic)
+        $:DISTANCE_LOOP('beckeIntThreads(iThread)')
+        !$omp end do
+        !$omp end parallel
+        deallocate(beckeIntThreads)
       else
-        $:DISTANCE_LOOP()
+        $:DISTANCE_LOOP('beckeInt')
       end if
       ! largest distance of this rank's range (dist is private inside the parallel loop)
       dist = inp%r0 + inp%dr * real(nBatch * nBatchline + iParallelEnd - 1, dp)
