@@ -5,8 +5,8 @@ This guide explains how to run the SkProgs codes, how their inputs are
 structured and how to run them in parallel. Installation is described in
 chapter~\ref{ch:installation}.
 
-\hypertarget{overview}{%
-\section{Overview}\label{overview}}
+\hypertarget{usage-overview}{%
+\section{Overview}\label{usage-overview}}
 
 The electronic part of a Slater-Koster (SK) table is generated in two
 stages: atomic calculations (one-center) and dimer integrals
@@ -51,8 +51,8 @@ Helper scripts (also from \texttt{sktools}):
 
 Each script prints its options with \texttt{-h}.
 
-\hypertarget{quick-start}{%
-\section{Quick start}\label{quick-start}}
+\hypertarget{usage-quick-start}{%
+\section{Quick start}\label{usage-quick-start}}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
@@ -109,8 +109,8 @@ SK-files for element pairs; \texttt{-d} adds a dummy repulsive;
 \texttt{-j\ N} runs up to N one-center calculations at the same time,
 see \protect\hyperlink{what-runs-in-parallel}{What runs in parallel}).
 
-\hypertarget{the-skdef.hsd-file}{%
-\section{The skdef.hsd file}\label{the-skdef.hsd-file}}
+\hypertarget{usage-the-skdef.hsd-file}{%
+\section{The skdef.hsd file}\label{usage-the-skdef.hsd-file}}
 
 \texttt{skdef.hsd} is written in the HSD format (as DFTB+ inputs).
 Keywords are case insensitive. Variables defined with
@@ -126,8 +126,8 @@ OnecenterParameters { ... }  # how the atoms are computed
 TwoCenterParameters { ... }  # how the dimer integrals are computed
 \end{verbatim}
 
-\hypertarget{globals}{%
-\subsection{Globals}\label{globals}}
+\hypertarget{usage-globals}{%
+\subsection{Globals}\label{usage-globals}}
 
 \begin{description}
 \item[\texttt{XCFunctional}]
@@ -154,8 +154,8 @@ One of
 from the atomic quantities.
 \end{description}
 
-\hypertarget{atomparameters}{%
-\subsection{AtomParameters}\label{atomparameters}}
+\hypertarget{usage-atomparameters}{%
+\subsection{AtomParameters}\label{usage-atomparameters}}
 
 One block per element:
 
@@ -202,8 +202,8 @@ Occupation sets can be shared through variables
 (\texttt{\$OCCUPATIONS\_Ne\ \{\ ...\ \}}), as in
 \texttt{examples/mio/skdef.hsd}.
 
-\hypertarget{onecenterparameters}{%
-\subsection{OnecenterParameters}\label{onecenterparameters}}
+\hypertarget{usage-onecenterparameters}{%
+\subsection{OnecenterParameters}\label{usage-onecenterparameters}}
 
 One block per element, choosing the atomic calculator:
 
@@ -229,8 +229,8 @@ finite-difference Hubbard values. \texttt{Exponents} are the Slater
 exponents per angular momentum, \texttt{MaxPowers} the highest
 polynomial power per angular momentum.
 
-\hypertarget{twocenterparameters}{%
-\subsection{TwoCenterParameters}\label{twocenterparameters}}
+\hypertarget{usage-twocenterparameters}{%
+\subsection{TwoCenterParameters}\label{usage-twocenterparameters}}
 
 Grid and calculator per element pair, usually through variables:
 
@@ -264,8 +264,8 @@ Every pair of the elements given to \texttt{skgen\ sktable} must be
 listed (for \texttt{A-B} with A ≠ B, one of \texttt{A-B}/\texttt{B-A} is
 enough).
 
-\hypertarget{low-level-inputs}{%
-\section{Low-level inputs}\label{low-level-inputs}}
+\hypertarget{usage-low-level-inputs}{%
+\section{Low-level inputs}\label{usage-low-level-inputs}}
 
 \texttt{skgen} writes these files itself; you only need them to run a
 binary by hand, e.g. for testing or profiling. Each
@@ -273,8 +273,8 @@ binary by hand, e.g. for testing or profiling. Each
 \texttt{\_build/\textless{}element\textgreater{}/*} folder holds a
 ready-to-run input.
 
-\hypertarget{sktwocnt}{%
-\subsection{sktwocnt}\label{sktwocnt}}
+\hypertarget{usage-sktwocnt}{%
+\subsection{sktwocnt}\label{usage-sktwocnt}}
 
 \texttt{sktwocnt} reads \texttt{./sktwocnt.in} (not standard input) and
 writes \texttt{at1-at2.ham.dat} and \texttt{at1-at2.over.dat}: first
@@ -322,8 +322,8 @@ Atom block:
 sktwocnt prints \texttt{OpenMP\ threads:\ \textless{}n\textgreater{}}
 when built with OpenMP.
 
-\hypertarget{slateratom}{%
-\subsection{slateratom}\label{slateratom}}
+\hypertarget{usage-slateratom}{%
+\subsection{slateratom}\label{usage-slateratom}}
 
 \texttt{slateratom} reads standard input
 (\texttt{slateratom\ \textless{}\ slateratom.in}); text after the values
@@ -366,11 +366,11 @@ LCY reads \texttt{omega}; PBE0 reads \texttt{alpha}; CAMY reads
 \texttt{omega\ alpha\ beta}; LCY, CAMY and the global hybrids then read
 \texttt{nRadial\ nAngular\ ll\_max\ rm}. ZORA is DFT only; max. l is 4.
 
-\hypertarget{parallelisation}{%
-\section{Parallelisation}\label{parallelisation}}
+\hypertarget{usage-parallelisation}{%
+\section{Parallelisation}\label{usage-parallelisation}}
 
-\hypertarget{what-runs-in-parallel}{%
-\subsection{What runs in parallel}\label{what-runs-in-parallel}}
+\hypertarget{usage-what-runs-in-parallel}{%
+\subsection{What runs in parallel}\label{usage-what-runs-in-parallel}}
 
 Only \texttt{sktwocnt} is parallel. Its dimer distances are independent,
 so each batch of distances is shared among MPI ranks and, within each
@@ -399,8 +399,8 @@ export OMP_NUM_THREADS=12
 skgen -o slateratom -t sktwocnt sktable -j 6 -d Mo,S Mo,S
 \end{verbatim}
 
-\hypertarget{build-flags-cmake}{%
-\subsection{Build flags (CMake)}\label{build-flags-cmake}}
+\hypertarget{usage-build-flags-cmake}{%
+\subsection{Build flags (CMake)}\label{usage-build-flags-cmake}}
 
 \begin{longtable}[]{@{}ll>{\raggedright\arraybackslash}p{0.48\linewidth}@{}}
 \toprule
@@ -420,8 +420,8 @@ For example:
 FC=gfortran cmake -DWITH_OMP=TRUE -DWITH_MPI=TRUE -B _build .
 \end{verbatim}
 
-\hypertarget{runtime-settings}{%
-\subsection{Runtime settings}\label{runtime-settings}}
+\hypertarget{usage-runtime-settings}{%
+\subsection{Runtime settings}\label{usage-runtime-settings}}
 
 \begin{description}
 \item[\texttt{OMP\_NUM\_THREADS}]
@@ -454,8 +454,8 @@ skgen -o slateratom -t "mpirun -np 4 sktwocnt" sktable -d C C
 \texttt{OMP\_PROC\_BIND=close} (and \texttt{OMP\_PLACES=cores}) can help
 on large nodes by keeping threads on their cores.
 
-\hypertarget{recommendations}{%
-\subsection{Recommendations}\label{recommendations}}
+\hypertarget{usage-recommendations}{%
+\subsection{Recommendations}\label{usage-recommendations}}
 
 \begin{itemize}
 \tightlist
@@ -480,8 +480,8 @@ on large nodes by keeping threads on their cores.
   convergence are discarded.
 \end{itemize}
 
-\hypertarget{example-timings}{%
-\subsection{Example timings}\label{example-timings}}
+\hypertarget{usage-example-timings}{%
+\subsection{Example timings}\label{usage-example-timings}}
 
 \texttt{sktwocnt} wall time in seconds on an AMD Ryzen 9 3900X (12
 cores, 24 hardware threads), grid step 0.02 Bohr up to 40 Bohr, 400 ×
@@ -505,8 +505,8 @@ Fe-Fe (potential) & 189 & 69 & 51 & 48\tabularnewline
 and takes the same time. The speed-up stops at the number of physical
 cores; hyper-threads add little.
 
-\hypertarget{testing}{%
-\subsection{Testing}\label{testing}}
+\hypertarget{usage-testing}{%
+\subsection{Testing}\label{usage-testing}}
 
 From the build directory:
 

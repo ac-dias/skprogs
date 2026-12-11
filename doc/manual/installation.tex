@@ -7,8 +7,8 @@ scripts such as \texttt{skgen}) on a workstation or a cluster, with or
 without parallelisation. How to run the programs is described in
 chapter~\ref{ch:usage}.
 
-\hypertarget{requirements}{%
-\section{Requirements}\label{requirements}}
+\hypertarget{installation-requirements}{%
+\section{Requirements}\label{installation-requirements}}
 
 \begin{itemize}
 \tightlist
@@ -40,10 +40,10 @@ chapter~\ref{ch:usage}.
   install.
 \end{itemize}
 
-\hypertarget{option-1-install.sh-recommended-for-this-fork}{%
+\hypertarget{installation-option-1-install.sh-recommended-for-this-fork}{%
 \section{\texorpdfstring{Option 1: \texttt{install.sh} (recommended for
 this
-fork)}{Option 1: install.sh (recommended for this fork)}}\label{option-1-install.sh-recommended-for-this-fork}}
+fork)}{Option 1: install.sh (recommended for this fork)}}\label{installation-option-1-install.sh-recommended-for-this-fork}}
 
 \texttt{install.sh} in the top folder configures, builds, tests the
 result and installs everything into one folder per version.
@@ -111,9 +111,9 @@ the compilers and the Python interpreter that are found automatically.
 The installed folder holds a \texttt{VERSION} file with the source
 commit, compiler and parallel options.
 
-\hypertarget{using-an-mpi-from-a-module}{%
+\hypertarget{installation-using-an-mpi-from-a-module}{%
 \subsection{Using an MPI from a
-module}\label{using-an-mpi-from-a-module}}
+module}\label{installation-using-an-mpi-from-a-module}}
 
 The MPI compiler wrapper, libXC and SkProgs must share one compiler. If
 your cluster provides MPI as a module, load it together with a libXC
@@ -140,8 +140,8 @@ An MPI build started without \texttt{mpirun} spends about 2 s starting
 Open MPI; for many short runs on one node keep an OpenMP-only build as
 well (see the parallelisation section of chapter~\ref{ch:usage}).
 
-\hypertarget{option-2-cmake-by-hand}{%
-\section{Option 2: CMake by hand}\label{option-2-cmake-by-hand}}
+\hypertarget{installation-option-2-cmake-by-hand}{%
+\section{Option 2: CMake by hand}\label{installation-option-2-cmake-by-hand}}
 
 \begin{verbatim}
 FC=gfortran cmake -DCMAKE_BUILD_TYPE=Release \
@@ -169,9 +169,13 @@ Build options:
 (use the MPI wrapper, e.g. \texttt{FC=mpifort})\tabularnewline
 \texttt{TEST\_MPI\_PROCS} & \texttt{1} & MPI ranks used by
 \texttt{ctest}\tabularnewline
-\texttt{CMAKE\_BUILD\_TYPE} \texttt{TOOLCHAIN} & \texttt{Release} &
-\texttt{Release}, \texttt{RelWithDebInfo} or \texttt{Debug}
-\texttt{gnu}, \texttt{intel}, ... (\texttt{sys/*.cmake})\tabularnewline
+\texttt{TEST\_OMP\_THREADS} & \texttt{2} & OpenMP threads per process
+used by \texttt{ctest} (set as \texttt{OMP\_NUM\_THREADS} for each
+test)\tabularnewline
+\texttt{CMAKE\_BUILD\_TYPE} & \texttt{Release} & \texttt{Release},
+\texttt{RelWithDebInfo} or \texttt{Debug}\tabularnewline
+\texttt{TOOLCHAIN} & auto & \texttt{gnu}, \texttt{intel}, ...
+(\texttt{sys/*.cmake}); auto: chosen from the compiler\tabularnewline
 \bottomrule
 \end{longtable}
 
@@ -186,9 +190,9 @@ current \texttt{sktools} uses the \texttt{hatchling} build backend; if
 pip cannot get it (offline machines), use \texttt{install.sh}, which
 copies the package instead.
 
-\hypertarget{option-3-conda-package-upstream-release}{%
+\hypertarget{installation-option-3-conda-package-upstream-release}{%
 \section{Option 3: conda package (upstream
-release)}\label{option-3-conda-package-upstream-release}}
+release)}\label{installation-option-3-conda-package-upstream-release}}
 
 The upstream release (without the changes of this fork) is on
 conda-forge:
@@ -197,17 +201,24 @@ conda-forge:
 conda create -n skprogs -c conda-forge skprogs skprogs-python
 \end{verbatim}
 
-\hypertarget{testing}{%
-\section{Testing}\label{testing}}
+\hypertarget{installation-testing}{%
+\section{Testing}\label{installation-testing}}
 
 The regression tests must run inside the source tree (e.g. a build
 folder \texttt{\_build} or \texttt{t\_build} in the top folder):
 
 \begin{verbatim}
 cd _build
-OMP_NUM_THREADS=2 ctest -j 4          # OpenMP build
+ctest -j 4                            # TEST_OMP_THREADS threads per test
 ctest                                 # MPI build: TEST_MPI_PROCS ranks each
 \end{verbatim}
+
+\texttt{ctest} sets \texttt{OMP\_NUM\_THREADS} to
+\texttt{TEST\_OMP\_THREADS} (default 2) for every test, whatever your
+shell exports; change it with e.g.
+\texttt{cmake\ -B\ \_build\ -DTEST\_OMP\_THREADS=4\ .}. Keep
+\texttt{ctest\ -j} times \texttt{TEST\_MPI\_PROCS} times
+\texttt{TEST\_OMP\_THREADS} within the number of cores.
 
 The test driver imports \texttt{sktools} with the configured Python. If
 another, older \texttt{sktools} is installed in that Python (e.g. in a
@@ -215,8 +226,8 @@ conda env on your \texttt{PATH}), the tests can fail while reading
 SK-files (\texttt{IndexError}): configure with a Python that has no
 \texttt{sktools} installed, or use \texttt{-DPython3\_EXECUTABLE=...}.
 
-\hypertarget{libxc-from-source}{%
-\section{libXC from source}\label{libxc-from-source}}
+\hypertarget{installation-libxc-from-source}{%
+\section{libXC from source}\label{installation-libxc-from-source}}
 
 \begin{verbatim}
 git clone https://gitlab.com/libxc/libxc.git && cd libxc && git checkout 6.2.2
@@ -228,8 +239,8 @@ cmake --build _build -- -j && cmake --install _build
 \texttt{-DCMAKE\_POLICY\_VERSION\_MINIMUM=3.5} is needed with CMake 4,
 which rejects the old \texttt{cmake\_minimum\_required} of libXC 6.
 
-\hypertarget{after-installing}{%
-\section{After installing}\label{after-installing}}
+\hypertarget{installation-after-installing}{%
+\section{After installing}\label{installation-after-installing}}
 
 \begin{itemize}
 \tightlist
@@ -246,8 +257,8 @@ which rejects the old \texttt{cmake\_minimum\_required} of libXC 6.
   \texttt{dftb-sk-gen\ config\ set\ skprogs.bin\_dir\ PREFIX/bin}.
 \end{itemize}
 
-\hypertarget{troubleshooting}{%
-\section{Troubleshooting}\label{troubleshooting}}
+\hypertarget{installation-troubleshooting}{%
+\section{Troubleshooting}\label{installation-troubleshooting}}
 
 \begin{description}
 \item[\texttt{...\ .mod\ ...\ created\ by\ a\ different\ version\ of\ GNU\ Fortran}]

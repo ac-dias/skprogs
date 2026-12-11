@@ -130,7 +130,8 @@ Build options:
 ``TEST_OMP_THREADS``   ``2``        OpenMP threads per process used by ``ctest``
                                     (set as ``OMP_NUM_THREADS`` for each test)
 ``CMAKE_BUILD_TYPE``   ``Release``  ``Release``, ``RelWithDebInfo`` or ``Debug``
-``TOOLCHAIN``                       ``gnu``, ``intel``, ... (``sys/*.cmake``)
+``TOOLCHAIN``          auto         ``gnu``, ``intel``, ... (``sys/*.cmake``);
+                                    auto: chosen from the compiler
 =====================  ===========  ================================================
 
 Example, MPI + OpenMP::

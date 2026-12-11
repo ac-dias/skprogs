@@ -46,13 +46,19 @@ license (LGPL-3.0-or-later) and produces the **same tables** as upstream
 * **Faster skgen and slateratom**: ``skgen sktable -j N`` runs the
   one-center calculations (free atoms, compressions) side by side (Mo-S from
   scratch: 104 s -> 66 s, same SK-files); ``slateratom`` takes factorials from a
-  table instead of a loop (about 8% faster, identical output).
+  table instead of a loop (about 8% faster) and computes the normalization of
+  each basis function once per shell in the density and its derivatives instead
+  of twice per basis pair (about 1.4x more: Mo atom 4.5 -> 3.2 s, Fe atom
+  6.3 -> 4.3 s); output bit-identical.
 
 * **Manual** in English: `doc/manual <doc/manual/README.rst>`_
   (installation, programs, ``skdef.hsd``, low-level inputs, parallelisation),
   also as PDF (``skprogs-manual.pdf``, LaTeX sources alongside).
 
-* **CI** repaired (single conda install per job, libXC build with CMake 4).
+* **CI** repaired (single conda install per job, libXC build with CMake 4;
+  ``UCX_TLS=self,sm`` for the MPICH job, whose ``MPI_Init`` aborted on runners
+  with an Azure ``mana`` network card). ``ctest`` sets ``OMP_NUM_THREADS`` to
+  ``TEST_OMP_THREADS`` (default 2) for every test.
 
 * **install.sh**: builds and installs the package and, on machines with
   environment modules (Environment Modules or Lmod), writes a modulefile for the

@@ -16,6 +16,8 @@ for name, title, label in CHAPTERS:
             + name + "}}")
     assert head in tex, f"unexpected chapter heading in {name}"
     tex = tex.replace(head, r"\chapter{" + title + r"}\label{" + label + "}")
+    # section labels are per file (both guides have a 'testing'): prefix them with the chapter name
+    tex = re.sub(r"\\(hypertarget|label)\{(?!ch:)", lambda m: "\\" + m.group(1) + "{" + name + "-", tex)
     for other, _, olabel in CHAPTERS:  # links between the guides become chapter references
         tex = tex.replace(r"\url{" + other + ".rst}", r"chapter~\ref{" + olabel + "}")
         tex = re.sub(r"\\href\{" + other + r"\.rst\}\{[^}]*\}", r"chapter~\\ref{" + olabel + "}", tex)
