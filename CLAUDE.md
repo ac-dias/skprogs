@@ -201,8 +201,14 @@ Feito em 2026-12-11 (branch `pending-fixes`, depois merge na main):
   compilar numa pasta limpa (2x pdflatex) para conferir.
 
 Em aberto (itens 2-4 ficam para depois, decisão do dono em 2026-12-11):
-1. slateratom, próximo no perfil: exp(ab*rr) e potências de r por par e por ponto (fatorar muda os bits);
-   `basis_times_basis_times_r2` em dft.f90 (~3%).
+1. Feito em 2026-12-11 (branch `slateratom-factor`, e850b19; falta merge na main e sync do dftb_sk_gen):
+   exp(-(alpha+beta)r) uma vez por par de expoentes (argumento `ex` dos núcleos `*_nrm`; nos
+   `density_at_point*` e na matriz XC, tabela por par em `build_dft_exc_matrix`), normalizações uma vez por
+   elemento da matriz XC (`basis_times_basis_times_r2_nrm`), uma tabela `cc` por quádrupla de expoentes no
+   `coulomb`. Os bits não mudam (as mesmas contas, só reaproveitadas); saídas idênticas, ctest 12/12.
+   OpenBLAS: Mo 3,1 -> 2,1 s, Mo compressão 2,5 -> 1,7 s, Fe 4,1 -> 2,7 s (~1,5x).
+   O gprof atribui os núcleos de density.f90 ao `coulomb` (símbolo errado) e não mostra o libm: use perf
+   ou tempo total. Próximo (se valer): potências rr**k por ponto, `hfex`.
 2. PR para dftbplus/skprogs: quando o dono decidir (branch `upstream-sktwocnt-speedup`; o conserto do CI, o M1,
    o TEST_OMP_THREADS e as normalizações do slateratom também serviriam lá).
 3. Outros compiladores (ifx, nvfortran) com OpenMP: o CI compila com ifx; nvfortran não testado.
