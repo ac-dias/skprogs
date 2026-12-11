@@ -63,8 +63,9 @@ license (LGPL-3.0-or-later) and produces the **same tables** as upstream
 * **nvfortran** (NVHPC 24.11) builds all programs and passes ``ctest``: the
   OpenMP region of ``sktwocnt`` keeps one integrator per thread instead of a
   ``firstprivate`` derived type, which nvfortran cannot compile (tables as with
-  gfortran up to 1e-12, identical for any number of threads; see the
-  installation guide).
+  gfortran up to 1e-12, identical for any number of threads and MPI ranks;
+  see the installation guide). Intel ``ifx`` (2022.2, tested locally besides
+  the CI) gives identical tables for any number of threads too.
 
 * **Manual** in English: `doc/manual <doc/manual/README.rst>`_
   (installation, programs, ``skdef.hsd``, low-level inputs, parallelisation),

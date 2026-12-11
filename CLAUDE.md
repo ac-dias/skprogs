@@ -244,4 +244,9 @@ Em aberto: só o item 2 (PR upstream, decisão do dono, fica para depois); itens
    (energias iguais) com nvfortran; tempo igual ao gfortran (Si 1,4 s c/ 12 threads). Receita: libXC 6.2.2
    com CC=nvc FC=nvfortran (-DENABLE_FORTRAN=ON -DBUILD_TESTING=OFF), cmake com BLAS/LAPACK do NVHPC
    (compilers/lib), build DENTRO das fontes p/ o ctest (t_build_nv: apagar depois, não está no .gitignore).
-   Não testado: nvfortran + MPI; ifx só no CI (o ifort clássico do módulo não serve p/ a libxc do conda).
+   Testado depois (2026-12-11): nvfortran + MPI (módulo `nvhpc/24.11`, não `nompi`; FC=mpifort -DWITH_MPI=ON,
+   MpiFx baixado pelo cmake; UCX_TLS=self,sm): ctest 12/12 c/ TEST_MPI_PROCS=2 e tabelas idênticas em 2x3,
+   1x12, 4x2. ifx 2022.2 local (`source /opt/intel/oneapi/setvars.sh`; o módulo `ifort` não põe o ifx no PATH;
+   libXC 6.2.2 c/ CC=icx FC=ifx; BLAS = MKL do conda base): ctest 12/12, tabelas idênticas entre 1/4/12 threads
+   (semi-locais e LCY/CAMY), = gfortran até 1e-12, slateratom c/ energias iguais. Os builds in-source
+   t_build_ifx e t_build_nvmpi (não estão no .gitignore) foram deixados p/ o dono apagar. Nada mais pendente aqui.

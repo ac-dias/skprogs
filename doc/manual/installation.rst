@@ -15,9 +15,9 @@ programs is described in `usage.rst <usage.rst>`_.
 Requirements
 ============
 
-* A Fortran 2003 compiler (tested: gfortran; the CI also builds with Intel
-  ``ifx``; NVIDIA ``nvfortran`` 24.11 also builds and passes the test suite, see
-  `NVIDIA HPC compilers`_) and a C compiler.
+* A Fortran 2003 compiler (tested: gfortran; Intel ``ifx`` (the CI, and 2022.2
+  locally); NVIDIA ``nvfortran`` 24.11, also with MPI, see `NVIDIA HPC
+  compilers`_) and a C compiler.
 * CMake >= 3.16 and ``make``.
 * LAPACK/BLAS (e.g. OpenBLAS or MKL).
 * libXC **6 or 7** with the Fortran 2003 interface (``libxcf03``). Fortran
@@ -209,9 +209,14 @@ with a build folder inside the sources (``ctest`` needs it) and NVHPC's BLAS::
       -DCMAKE_BUILD_TYPE=Release -DBLAS_LIBRARY=$L/libblas.so -DLAPACK_LIBRARY=$L/liblapack.so
   cmake --build t_build_nv -j && (cd t_build_nv && ctest)
 
-Not tested with nvfortran: MPI builds. GPU offload was evaluated and dropped:
-the tables need double precision, which consumer GPUs compute far slower than a
-multicore CPU.
+MPI works as well: load ``nvhpc/24.11`` (not ``nvhpc-nompi``; it brings NVHPC's
+OpenMPI and ``mpifort``), use ``FC=mpifort`` and ``-DWITH_MPI=ON`` (MpiFx is
+fetched by CMake). Tested on one node with ``UCX_TLS=self,sm``: ``ctest`` with
+``-DTEST_MPI_PROCS=2`` passes, and the tables are identical for 2x3, 1x12 and
+4x2 ranks x threads.
+
+GPU offload was evaluated and dropped: the tables need double precision, which
+consumer GPUs compute far slower than a multicore CPU.
 
 
 After installing

@@ -13,11 +13,10 @@ chapter~\ref{ch:usage}.
 \begin{itemize}
 \tightlist
 \item
-  A Fortran 2003 compiler (tested: gfortran; the CI also builds with
-  Intel \texttt{ifx}; NVIDIA \texttt{nvfortran} 24.11 also builds and
-  passes the test suite, see
-  \protect\hyperlink{nvidia-hpc-compilers}{NVIDIA HPC compilers}) and a
-  C compiler.
+  A Fortran 2003 compiler (tested: gfortran; Intel \texttt{ifx} (the CI,
+  and 2022.2 locally); NVIDIA \texttt{nvfortran} 24.11, also with MPI,
+  see \protect\hyperlink{nvidia-hpc-compilers}{NVIDIA HPC compilers})
+  and a C compiler.
 \item
   CMake \textgreater{}= 3.16 and \texttt{make}.
 \item
@@ -268,9 +267,15 @@ CC=nvc FC=nvfortran CMAKE_PREFIX_PATH=$HOME/opt/libxc-nv cmake -B t_build_nv \
 cmake --build t_build_nv -j && (cd t_build_nv && ctest)
 \end{verbatim}
 
-Not tested with nvfortran: MPI builds. GPU offload was evaluated and
-dropped: the tables need double precision, which consumer GPUs compute
-far slower than a multicore CPU.
+MPI works as well: load \texttt{nvhpc/24.11} (not \texttt{nvhpc-nompi};
+it brings NVHPC's OpenMPI and \texttt{mpifort}), use \texttt{FC=mpifort}
+and \texttt{-DWITH\_MPI=ON} (MpiFx is fetched by CMake). Tested on one
+node with \texttt{UCX\_TLS=self,sm}: \texttt{ctest} with
+\texttt{-DTEST\_MPI\_PROCS=2} passes, and the tables are identical for
+2x3, 1x12 and 4x2 ranks x threads.
+
+GPU offload was evaluated and dropped: the tables need double precision,
+which consumer GPUs compute far slower than a multicore CPU.
 
 \hypertarget{installation-after-installing}{%
 \section{After installing}\label{installation-after-installing}}
