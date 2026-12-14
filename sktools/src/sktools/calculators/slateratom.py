@@ -5,6 +5,7 @@ Module to perform or find atomic DFT calculations, using slateratom.
 import os
 import sys
 import logging
+import re
 import subprocess as subproc
 import numpy as np
 import sktools.hsd.converter as conv
@@ -415,6 +416,27 @@ class SlateratomCalculation:
         proc.wait()
         fpin.close()
         fpout.close()
+        # dftb_sk_gen: a diverging SCF (e.g. Si 3d with the siband exponents) converges with a smaller Broyden
+        # mixing factor: repeat with 0.05 and 0.02 before giving up
+        for mix in ("0.05", "0.02"):
+            if self._converged():
+                break
+            path = os.path.join(self._workdir, INPUT_FILE)
+            with open(path, "r") as fp:
+                text = fp.read()
+            new = re.sub(r"(?m)^(\d+) [0-9.eE+-]+(\s+#\s*broyden mixer)", r"\1 " + mix + r"\2", text)
+            if new == text:
+                break
+            with open(path, "w") as fp:
+                fp.write(new)
+            self.run()
+
+    def _converged(self):
+        out = os.path.join(self._workdir, STDOUT_FILE)
+        if not os.path.exists(os.path.join(self._workdir, "energies.tag")):
+            return False
+        with open(out, "r", encoding="utf8", errors="replace") as fp:
+            return "SCF is NOT converged" not in fp.read()
 
 
 class SlateratomResult:
